@@ -70,6 +70,10 @@
         [transitionWrapperView addSubview:_fromTransitionView];
     }
     _fromTransitionView.frame = [fromContainerView convertRect:referenceFrame fromView:nil];
+    if (self.referenceCornerRadius > 0) {
+        _fromTransitionView.clipsToBounds = true;
+        _fromTransitionView.layer.cornerRadius = self.referenceCornerRadius;
+    }
     
     UIInterfaceOrientation orientation = [[LegacyComponentsGlobals provider] applicationStatusBarOrientation];
     if ([_controller inFormSheet] || [UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad)
@@ -163,6 +167,10 @@
     toView.frame = [fromContainerView convertRect:outReferenceFrame fromView:transitionWrapperView];
     
     toFrame = [fromContainerView convertRect:toFrame fromView:nil];
+    if (self.referenceCornerRadius > 0 && CGRectGetWidth(toFrame) > 0) {
+        // The spring scales the view's layer to the tile's destination width.
+        toView.layer.cornerRadius = self.referenceCornerRadius * CGRectGetWidth(toView.bounds) / CGRectGetWidth(toFrame);
+    }
     [self animateView:toView frameFrom:toView.frame to:toFrame velocity:CGPointZero rotationFrom:0.0f to:0.0f animatingIn:false completion:^(__unused bool finished)
     {
         if (completion != nil)

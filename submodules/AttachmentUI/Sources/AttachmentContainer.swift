@@ -35,6 +35,7 @@ final class AttachmentContainer: ASDisplayNode, ASGestureRecognizerDelegate {
     
     let wrappingNode: ASDisplayNode
     let clipNode: ASDisplayNode
+    var usesHorizontalSystemBars = false
     let bottomClipNode: ASDisplayNode
     let container: NavigationContainer
 
@@ -698,9 +699,10 @@ final class AttachmentContainer: ASDisplayNode, ASGestureRecognizerDelegate {
         let containerScale: CGFloat
         
         let isFullscreen = controllers.last?.isFullscreen == true
+        let spacedLandscapeSheet = isLandscape && self.usesHorizontalSystemBars && !isFullscreen && !fillsScreenBesideStatusIsland
         if case .compact = layout.metrics.widthClass {
             self.clipNode.clipsToBounds = true
-            let topRadius: CGFloat = isLandscape ? 0.0 : (self.glass ? 38.0 : 10.0)
+            let topRadius: CGFloat = isLandscape && !spacedLandscapeSheet ? 0.0 : (self.glass ? 38.0 : 10.0)
             let bottomLeft: CGFloat
             let bottomRight: CGFloat
             if !screenCornerRadii.isUniform {
@@ -735,13 +737,16 @@ final class AttachmentContainer: ASDisplayNode, ASGestureRecognizerDelegate {
             
             var containerTopInset: CGFloat
             if isLandscape || isFullscreen {
-                containerTopInset = 0.0
+                containerTopInset = spacedLandscapeSheet ? max(12.0, layout.safeInsets.top + 10.0) : 0.0
                 
                 var safeInsets = layout.safeInsets
                 safeInsets.top = isFullscreen ? 0.000001 : 0.0
-                containerLayout = layout.withUpdatedSafeInsets(safeInsets)
+                var childLayout = layout.withUpdatedSafeInsets(safeInsets)
+                childLayout.size.height -= containerTopInset
+                childLayout.reservedCorners = layout.reservedCorners.offsettingTop(by: containerTopInset)
+                containerLayout = childLayout
                 
-                let unscaledFrame = CGRect(origin: CGPoint(), size: containerLayout.size)
+                let unscaledFrame = CGRect(origin: CGPoint(x: 0.0, y: containerTopInset), size: containerLayout.size)
                 containerScale = 1.0
                 containerFrame = unscaledFrame
                 clipFrame = unscaledFrame

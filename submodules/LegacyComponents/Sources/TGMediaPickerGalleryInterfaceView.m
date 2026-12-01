@@ -845,6 +845,24 @@ static TGMediaLivePhotoMode TGMediaPickerGalleryResolvedLivePhotoMode(NSNumber *
     {
         __weak TGMediaPickerGalleryInterfaceView *weakSelf = self;
         
+        if (@available(iOS 26.0, *)) {
+            if ([_context respondsToSelector:@selector(presentBottomActionSheet:completion:)]) {
+                NSArray *actions = @[
+                [[LegacyComponentsActionSheetAction alloc] initWithTitle:TGLocalized(@"Camera.Discard") action:@"discard" type:LegacyComponentsActionSheetActionTypeDestructive],
+                [[LegacyComponentsActionSheetAction alloc] initWithTitle:TGLocalized(@"Common.Cancel") action:@"cancel" type:LegacyComponentsActionSheetActionTypeCancel]
+            ];
+                [_context presentBottomActionSheet:actions completion:^(LegacyComponentsActionSheetAction *selection) {
+                    if ([selection.action isEqualToString:@"discard"]) {
+                        __strong TGMediaPickerGalleryInterfaceView *strongSelf = weakSelf;
+                        if (strongSelf != nil) {
+                            strongSelf->_capturing = false;
+                            strongSelf->_closePressed();
+                        }
+                    }
+                }];
+                return;
+            }
+        }
         TGMenuSheetController *controller = [[TGMenuSheetController alloc] initWithContext:_context dark:false];
         controller.dismissesByOutsideTap = true;
         controller.narrowInLandscape = true;

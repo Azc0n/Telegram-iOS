@@ -6,7 +6,31 @@ public protocol ActionSheetGroupOverlayNode: ASDisplayNode {
     func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition)
 }
 
+public protocol ActionSheetBodyPresentation: AnyObject {
+    var view: UIView { get }
+    func update(item: ActionSheetTextItem, width: CGFloat, startsParagraphs: Bool, endsParagraphs: Bool) -> CGFloat
+}
+
+public protocol ActionSheetButtonPresentation: AnyObject {
+    var view: UIView { get }
+    func height(for item: ActionSheetButtonItem, width: CGFloat) -> CGFloat
+    func update(item: ActionSheetButtonItem, size: CGSize, highlighted: Bool)
+}
+
+/// Telegram's glass components depend on Display and supply their presentation at startup.
+public protocol ActionSheetPresentation: AnyObject {
+    var itemSpacing: CGFloat { get }
+    var view: UIView { get }
+    func update(layout: ContainerViewLayout, theme: ActionSheetControllerTheme, allowInputInset: Bool)
+    func animateIn(completion: @escaping () -> Void)
+    func animateOut(completion: @escaping () -> Void)
+}
+
 open class ActionSheetController: ViewController, PresentableController, StandalonePresentableController, KeyShortcutResponder {
+    public static var makeBodyPresentation: ((ActionSheetControllerTheme) -> ActionSheetBodyPresentation)?
+    public static var makeButtonPresentation: ((ActionSheetControllerTheme) -> ActionSheetButtonPresentation)?
+    public static var makePresentation: ((UIView, @escaping (CGSize) -> CGSize, @escaping (Bool) -> Void) -> ActionSheetPresentation)?
+
     private var actionSheetNode: ActionSheetControllerNode {
         return self.displayNode as! ActionSheetControllerNode
     }

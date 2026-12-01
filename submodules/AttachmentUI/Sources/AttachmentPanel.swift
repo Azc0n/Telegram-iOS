@@ -2713,6 +2713,11 @@ final class AttachmentPanel: ASDisplayNode, ASScrollViewDelegate, ASGestureRecog
                 tabSelectionRecognizer.delegate = self.wrappedGestureRecognizerDelegate
                 self.tabSelectionRecognizer = tabSelectionRecognizer
                 self.scrollNode.view.addGestureRecognizer(tabSelectionRecognizer)
+                if layout.deviceMetrics == .iPhoneDuo {
+                    // A drag on the attachment strip belongs to the scroller. A tap selects a type.
+                    tabSelectionRecognizer.require(toFail: self.scrollNode.view.panGestureRecognizer)
+                    self.scrollNode.view.disablesInteractiveModalDismiss = true
+                }
             }
 
             let basePanelHeight = isSelecting ? max(0.0, visualTextPanelHeight - (self.textInputPanelNode?.inputPanelBottomSpacing ?? glassTextPanelInset)) : glassPanelHeight

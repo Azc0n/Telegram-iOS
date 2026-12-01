@@ -64,6 +64,8 @@ swift_library(
         "//submodules/ComponentFlow",
         "//submodules/TelegramUI/Components/GlassBackgroundComponent",
         "//submodules/Components/ComponentDisplayAdapters",
+        "//submodules/Components/BundleIconComponent",
+        "//submodules/TelegramUI/Components/GlassBarButtonComponent",
         "//submodules/Components/MultilineTextComponent",
     ],
     visibility = [

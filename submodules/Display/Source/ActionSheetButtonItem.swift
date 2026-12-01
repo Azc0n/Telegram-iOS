@@ -53,6 +53,17 @@ public class ActionSheetButtonNode: ActionSheetItemNode {
     
     private var item: ActionSheetButtonItem?
     
+    private var appearance: ActionSheetButtonPresentation?
+    private var glassHighlighted = false
+
+    func setAppearance(_ appearance: ActionSheetButtonPresentation) {
+        self.appearance = appearance
+        self.label.isHidden = true
+        appearance.view.isUserInteractionEnabled = false
+        appearance.view.accessibilityElementsHidden = true
+        self.view.insertSubview(appearance.view, belowSubview: self.button)
+    }
+
     private let button: HighlightTrackingButton
     private let label: ImmediateTextNode
     private let accessibilityArea: AccessibilityAreaNode
@@ -104,6 +115,11 @@ public class ActionSheetButtonNode: ActionSheetItemNode {
     
     override func setHighlighted(_ highlighted: Bool, animated: Bool) {
         self.highlightedUpdated(highlighted)
+        if let appearance = self.appearance, let item = self.item {
+            self.glassHighlighted = highlighted
+            appearance.update(item: item, size: self.button.bounds.size, highlighted: highlighted)
+            return
+        }
         if highlighted {
             self.backgroundNode.backgroundColor = self.theme.itemHighlightedBackgroundColor
         } else {
@@ -169,9 +185,14 @@ public class ActionSheetButtonNode: ActionSheetItemNode {
     }
     
     public override func updateLayout(constrainedSize: CGSize, transition: ContainedViewLayoutTransition) -> CGSize {
-        let size = CGSize(width: constrainedSize.width, height: 57.0)
+        let height = self.item.flatMap { self.appearance?.height(for: $0, width: constrainedSize.width) } ?? 57.0
+        let size = CGSize(width: constrainedSize.width, height: height)
         
         self.button.frame = CGRect(origin: CGPoint(), size: size)
+        if let appearance = self.appearance, let item = self.item {
+            appearance.view.frame = self.button.frame
+            appearance.update(item: item, size: size, highlighted: self.glassHighlighted)
+        }
         
         let labelSize = self.label.updateLayout(CGSize(width: max(1.0, size.width - 10.0), height: size.height))
         self.label.frame = CGRect(origin: CGPoint(x: floorToScreenPixels((size.width - labelSize.width) / 2.0), y: floorToScreenPixels((size.height - labelSize.height) / 2.0)), size: labelSize)

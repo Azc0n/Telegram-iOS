@@ -7,6 +7,9 @@
 
 @class TGNavigationBarPallete;
 @class TGMenuSheetPallete;
+@class TGMenuSheetController;
+@class TGMenuSheetButtonItemView;
+@class TGAttachmentCarouselItemView;
 @class TGMediaAssetsPallete;
 @class TGImageBorderPallete;
 @class TGCheckButtonPallete;
@@ -98,6 +101,9 @@ typedef enum {
 - (id<LegacyComponentsOverlayWindowManager>)makeOverlayWindowManager;
 
 @optional
+- (bool)presentPhotoCarousel:(TGAttachmentCarouselItemView *)carousel menu:(TGMenuSheetController *)menu actions:(NSArray<TGMenuSheetButtonItemView *> *)actions;
+
+- (void)presentBottomActionSheet:(NSArray<LegacyComponentsActionSheetAction *> *)actions completion:(void (^)(LegacyComponentsActionSheetAction *))completion;
 
 // How much further left than the right safe inset a control at the top right of a full-screen interface sits to clear
 // a status island beside its top row (iPhone Duo's unfolded screen in portrait); 0 elsewhere. Such an interface keeps

@@ -139,6 +139,10 @@
 
     if (menuController == nil)
     {
+        if ([context respondsToSelector:@selector(presentPhotoCarousel:menu:actions:)] &&
+            [context presentPhotoCarousel:carouselItem menu:controller actions:[itemViews subarrayWithRange:NSMakeRange(1, itemViews.count - 1)]]) {
+            return controller;
+        }
         [controller setItemViews:itemViews];
         [controller presentInViewController:parentController sourceView:sourceView animated:true];
     }

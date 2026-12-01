@@ -7,6 +7,7 @@
 @interface TGMediaAvatarEditorTransition : NSObject
 
 @property (nonatomic, copy) CGRect (^referenceFrame)(void);
+@property (nonatomic, assign) CGFloat referenceCornerRadius;
 
 @property (nonatomic, copy) CGSize (^referenceImageSize)(void);
 @property (nonatomic, copy) SSignal *(^referenceScreenImageSignal)(void);

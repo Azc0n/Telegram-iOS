@@ -1,7 +1,13 @@
 import UIKit
 import AsyncDisplayKit
 
+/// A row that scrolls to the sheet edges and applies the sheet margin to its content.
+public protocol FullWidthActionSheetRow: AnyObject {
+    func updateContentSideInset(_ inset: CGFloat)
+}
+
 final class ActionSheetItemGroupNode: ASDisplayNode, ASScrollViewDelegate {
+    private let presentationSpacing: CGFloat?
     private let theme: ActionSheetControllerTheme
     
     private let centerDimView: UIImageView
@@ -20,8 +26,9 @@ final class ActionSheetItemGroupNode: ASDisplayNode, ASScrollViewDelegate {
     
     private var overlayNode: ActionSheetGroupOverlayNode?
     
-    init(theme: ActionSheetControllerTheme) {
+    init(theme: ActionSheetControllerTheme, presentationSpacing: CGFloat?) {
         self.theme = theme
+        self.presentationSpacing = presentationSpacing
         
         self.centerDimView = UIImageView()
         self.centerDimView.image = generateStretchableFilledCircleImage(radius: 16.0, color: nil, backgroundColor: self.theme.dimColor)
@@ -41,7 +48,7 @@ final class ActionSheetItemGroupNode: ASDisplayNode, ASScrollViewDelegate {
         
         self.clippingNode = ASDisplayNode()
         self.clippingNode.clipsToBounds = true
-        self.clippingNode.cornerRadius = 16.0
+        self.clippingNode.cornerRadius = presentationSpacing != nil ? 0.0 : 16.0
         
         self.backgroundEffectView = UIVisualEffectView(effect: UIBlurEffect(style: self.theme.backgroundType == .light ? .light : .dark))
         
@@ -69,6 +76,15 @@ final class ActionSheetItemGroupNode: ASDisplayNode, ASScrollViewDelegate {
         self.clippingNode.addSubnode(self.scrollNode)
         
         self.addSubnode(self.clippingNode)
+        if presentationSpacing != nil {
+            // The glass sheet draws one backdrop around all groups.
+            self.centerDimView.isHidden = true
+            self.topDimView.isHidden = true
+            self.bottomDimView.isHidden = true
+            self.trailingDimView.isHidden = true
+            self.backgroundEffectView.isHidden = true
+            self.clippingNode.layer.cornerCurve = .continuous
+        }
     }
     
     func setOverlayNode(_ overlayNode: ActionSheetGroupOverlayNode?) {
@@ -114,26 +130,30 @@ final class ActionSheetItemGroupNode: ASDisplayNode, ASScrollViewDelegate {
         self.invalidateCalculatedLayout()
     }
         
-    func updateLayout(constrainedSize: CGSize, transition: ContainedViewLayoutTransition) -> CGSize {
+    func updateLayout(constrainedSize: CGSize, itemSideInset: CGFloat, transition: ContainedViewLayoutTransition) -> CGSize {
         var itemNodesHeight: CGFloat = 0.0
         var leadingVisibleNodeSize: CGFloat = 0.0
         
         var i = 0
         var previousHadSeparator = false
         for node in self.itemNodes {
-            if CGFloat(0.0).isLess(than: itemNodesHeight), previousHadSeparator {
-                itemNodesHeight += UIScreenPixel
+            let spacing: CGFloat = self.presentationSpacing ?? (previousHadSeparator ? UIScreenPixel : 0.0)
+            if i != 0 {
+                itemNodesHeight += spacing
             }
             previousHadSeparator = node.hasSeparator
             
-            let nodeSize = node.updateLayout(constrainedSize: CGSize(width: constrainedSize.width, height: constrainedSize.height - itemNodesHeight), transition: transition)
-            node.frame = CGRect(origin: CGPoint(x: 0.0, y: itemNodesHeight), size: nodeSize)
+            let fullWidthRow = node as? FullWidthActionSheetRow
+            fullWidthRow?.updateContentSideInset(itemSideInset)
+            let sideInset = fullWidthRow == nil ? itemSideInset : 0.0
+            let nodeSize = node.updateLayout(constrainedSize: CGSize(width: max(0.0, constrainedSize.width - 2.0 * sideInset), height: constrainedSize.height - itemNodesHeight), transition: transition)
+            node.frame = CGRect(origin: CGPoint(x: sideInset, y: itemNodesHeight), size: nodeSize)
             
             itemNodesHeight += nodeSize.height
             
             if CGFloat(i).isLessThanOrEqualTo(leadingVisibleNodeCount) {
-                if CGFloat(0.0).isLess(than: leadingVisibleNodeSize), node.hasSeparator {
-                    leadingVisibleNodeSize += UIScreenPixel
+                if CGFloat(0.0).isLess(than: leadingVisibleNodeSize) {
+                    leadingVisibleNodeSize += self.presentationSpacing ?? (node.hasSeparator ? UIScreenPixel : 0.0)
                 }
                 let factor: CGFloat = min(1.0, leadingVisibleNodeCount - CGFloat(i))
                 leadingVisibleNodeSize += nodeSize.height * factor

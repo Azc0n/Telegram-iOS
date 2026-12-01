@@ -16,6 +16,7 @@ final class ActionSheetItemGroupsContainerNode: ASDisplayNode {
     private var highlightedItemIndex: Int? = nil
     
     private var groups: [ActionSheetItemGroup] = []
+    var presentationSpacing: CGFloat?
     var groupNodes: [ActionSheetItemGroupNode] = []
     
     var requestLayout: (() -> Void)?
@@ -98,10 +99,23 @@ final class ActionSheetItemGroupsContainerNode: ASDisplayNode {
         
         var i = 0
         for group in groups {
-            let groupNode = ActionSheetItemGroupNode(theme: self.theme)
+            let groupNode = ActionSheetItemGroupNode(theme: self.theme, presentationSpacing: self.presentationSpacing)
             let itemNodes = group.items.map({ $0.node(theme: self.theme) })
                 
-            for node in itemNodes {
+            for (indexInGroup, node) in itemNodes.enumerated() {
+                if self.presentationSpacing != nil {
+                    node.hasSeparator = false
+                    node.backgroundNode.isHidden = true
+                    if let text = node as? ActionSheetTextNode, let body = ActionSheetController.makeBodyPresentation?(self.theme) {
+                        let first = indexInGroup == 0 || !(itemNodes[indexInGroup - 1] is ActionSheetTextNode)
+                        let last = indexInGroup + 1 == itemNodes.count || !(itemNodes[indexInGroup + 1] is ActionSheetTextNode)
+                        text.setBody(body, startsParagraphs: first, endsParagraphs: last)
+                    }
+                    if let button = node as? ActionSheetButtonNode,
+                       let appearance = ActionSheetController.makeButtonPresentation?(self.theme) {
+                        button.setAppearance(appearance)
+                    }
+                }
                 node.requestLayout = { [weak self] in
                     self?.requestLayout?()
                 }
@@ -122,15 +136,23 @@ final class ActionSheetItemGroupsContainerNode: ASDisplayNode {
     func updateLayout(constrainedSize: CGSize, transition: ContainedViewLayoutTransition) -> CGSize {
         self.validSize = constrainedSize
         
+        let spacing = self.presentationSpacing ?? groupSpacing
+        let sideInset = self.presentationSpacing == nil ? 0.0 : self.view.layoutMargins.left
         var groupsHeight: CGFloat = 0.0
         
         var calculatedSizes: [CGSize] = []
         for groupNode in self.groupNodes.reversed() {
             if CGFloat(0.0).isLess(than: groupsHeight) {
-                groupsHeight += groupSpacing
+                groupsHeight += spacing
             }
             
-            let size = groupNode.updateLayout(constrainedSize: CGSize(width: constrainedSize.width, height: max(0.0, constrainedSize.height - groupsHeight)), transition: transition)
+            let hasFullWidthRow = groupNode.itemNodes.contains { $0 is FullWidthActionSheetRow }
+            let groupWidth = hasFullWidthRow ? constrainedSize.width : max(0.0, constrainedSize.width - 2.0 * sideInset)
+            let size = groupNode.updateLayout(
+                constrainedSize: CGSize(width: groupWidth, height: max(0.0, constrainedSize.height - groupsHeight)),
+                itemSideInset: hasFullWidthRow ? sideInset : 0.0,
+                transition: transition
+            )
             calculatedSizes.insert(size, at: 0)
             
             groupsHeight += size.height
@@ -142,10 +164,10 @@ final class ActionSheetItemGroupsContainerNode: ASDisplayNode {
                         
             let size = calculatedSizes[i]
             if i != 0 {
-                itemGroupsHeight += groupSpacing
-                transition.updateFrame(view: self.groupNodes[i - 1].trailingDimView, frame: CGRect(x: 0.0, y: groupNodes[i - 1].bounds.size.height, width: size.width, height: groupSpacing))
+                itemGroupsHeight += spacing
+                transition.updateFrame(view: self.groupNodes[i - 1].trailingDimView, frame: CGRect(x: 0.0, y: groupNodes[i - 1].bounds.size.height, width: size.width, height: spacing))
             }
-            transition.updateFrame(node: groupNode, frame: CGRect(origin: CGPoint(x: 0.0, y: itemGroupsHeight), size: size))
+            transition.updateFrame(node: groupNode, frame: CGRect(origin: CGPoint(x: (constrainedSize.width - size.width) / 2.0, y: itemGroupsHeight), size: size))
             transition.updateFrame(view: groupNode.trailingDimView, frame: CGRect())
             
             itemGroupsHeight += size.height

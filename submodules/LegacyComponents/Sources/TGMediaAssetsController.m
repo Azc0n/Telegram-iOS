@@ -779,6 +779,23 @@ static TGVideoEditAdjustments *TGMediaAssetsPatchedLivePhotoAdjustments(PGPhotoE
     
     __weak TGMediaAssetsController *weakSelf = self;
     
+    if (@available(iOS 26.0, *)) {
+        if ([_context respondsToSelector:@selector(presentBottomActionSheet:completion:)]) {
+            NSArray *actions = @[
+            [[LegacyComponentsActionSheetAction alloc] initWithTitle:TGLocalized(@"Media.LimitedAccessSelectMore") action:@"select"],
+            [[LegacyComponentsActionSheetAction alloc] initWithTitle:TGLocalized(@"Media.LimitedAccessChangeSettings") action:@"settings"],
+            [[LegacyComponentsActionSheetAction alloc] initWithTitle:TGLocalized(@"Common.Cancel") action:@"cancel" type:LegacyComponentsActionSheetActionTypeCancel]
+        ];
+            [_context presentBottomActionSheet:actions completion:^(LegacyComponentsActionSheetAction *selection) {
+                if ([selection.action isEqualToString:@"select"] && weakSelf != nil) {
+                    [[PHPhotoLibrary sharedPhotoLibrary] presentLimitedLibraryPickerFromViewController:weakSelf];
+                } else if ([selection.action isEqualToString:@"settings"]) {
+                    [[[LegacyComponentsGlobals provider] applicationInstance] openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString] options:@{} completionHandler:nil];
+                }
+            }];
+            return;
+        }
+    }
     TGMenuSheetController *controller = [[TGMenuSheetController alloc] initWithContext:_context dark:false];
     controller.dismissesByOutsideTap = true;
     controller.narrowInLandscape = true;

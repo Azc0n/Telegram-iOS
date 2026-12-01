@@ -41,6 +41,19 @@ public class ActionSheetTextNode: ActionSheetItemNode {
     
     private var item: ActionSheetTextItem?
     
+    private var body: ActionSheetBodyPresentation?
+    private var startsParagraphs = true
+    private var endsParagraphs = true
+
+    func setBody(_ body: ActionSheetBodyPresentation, startsParagraphs: Bool, endsParagraphs: Bool) {
+        self.body = body
+        self.startsParagraphs = startsParagraphs
+        self.endsParagraphs = endsParagraphs
+        self.label.isHidden = true
+        self.accessibilityArea.isHidden = true
+        self.view.addSubview(body.view)
+    }
+
     private let label: ImmediateTextNode
     
     private let accessibilityArea: AccessibilityAreaNode
@@ -70,6 +83,8 @@ public class ActionSheetTextNode: ActionSheetItemNode {
     func setItem(_ item: ActionSheetTextItem) {
         self.item = item
         
+        if self.body != nil { return }
+
         let fontSize: CGFloat
         switch item.font {
         case .default:
@@ -97,11 +112,18 @@ public class ActionSheetTextNode: ActionSheetItemNode {
     }
     
     public override func updateLayout(constrainedSize: CGSize, transition: ContainedViewLayoutTransition) -> CGSize {
+        if let item = self.item, let body = self.body {
+            let height = body.update(item: item, width: constrainedSize.width, startsParagraphs: self.startsParagraphs, endsParagraphs: self.endsParagraphs)
+            let size = CGSize(width: constrainedSize.width, height: height)
+            body.view.frame = CGRect(origin: .zero, size: size)
+            self.updateInternalLayout(size, constrainedSize: constrainedSize)
+            return size
+        }
+
         let labelSize = self.label.updateLayout(CGSize(width: max(1.0, constrainedSize.width - 20.0), height: constrainedSize.height))
         let size = CGSize(width: constrainedSize.width, height: max(57.0, labelSize.height + 32.0))
-       
         self.label.frame = CGRect(origin: CGPoint(x: floorToScreenPixels((size.width - labelSize.width) / 2.0), y: floorToScreenPixels((size.height - labelSize.height) / 2.0)), size: labelSize)
-        
+
         self.accessibilityArea.frame = CGRect(origin: CGPoint(), size: size)
         
         self.updateInternalLayout(size, constrainedSize: constrainedSize)

@@ -107,6 +107,82 @@ private final class LegacyComponentsOverlayWindowManagerImpl: NSObject, LegacyCo
     }
 }
 
+private final class LegacyPhotoCarouselView: TGMenuSheetView {
+    override var edgeInsets: UIEdgeInsets { .zero }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if self.window != nil {
+            self.menuWillAppear(animated: false)
+            self.menuDidAppear(animated: false)
+        } else {
+            self.menuWillDisappear(animated: false)
+            self.menuDidDisappear(animated: false)
+        }
+    }
+}
+
+private final class LegacyPhotoCarouselRow: ActionSheetItemNode, FullWidthActionSheetRow {
+    private let preview: LegacyPhotoCarouselView
+
+    init(theme: ActionSheetControllerTheme, preview: LegacyPhotoCarouselView) {
+        self.preview = preview
+        super.init(theme: theme)
+        self.hasSeparator = false
+        self.backgroundNode.backgroundColor = .clear
+        self.preview.menuRelayout = { [weak self] in self?.requestLayout?() }
+    }
+
+    override func didLoad() {
+        super.didLoad()
+        self.view.addSubview(self.preview)
+    }
+
+    func updateContentSideInset(_ inset: CGFloat) {
+        let carousel = self.preview.itemViews.first as? TGAttachmentCarouselItemView
+        carousel?.updateTileSideInset(inset)
+    }
+
+    override func updateLayout(constrainedSize: CGSize, transition: ContainedViewLayoutTransition) -> CGSize {
+        self.preview.menuWidth = constrainedSize.width
+        let size = CGSize(width: constrainedSize.width, height: self.preview.menuHeight)
+        self.updateInternalLayout(size, constrainedSize: constrainedSize)
+        self.preview.frame = CGRect(origin: .zero, size: size)
+        self.preview.setNeedsLayout()
+        return size
+    }
+}
+
+private struct LegacyPhotoCarouselItem: ActionSheetItem {
+    let preview: LegacyPhotoCarouselView
+
+    func node(theme: ActionSheetControllerTheme) -> ActionSheetItemNode {
+        return LegacyPhotoCarouselRow(theme: theme, preview: self.preview)
+    }
+
+    func updateNode(_ node: ActionSheetItemNode) {
+        node.requestLayoutUpdate()
+    }
+}
+
+public func makeLegacyButtonActionSheet(presentationData: PresentationData, actions: [LegacyComponentsActionSheetAction], completion: @escaping (LegacyComponentsActionSheetAction?) -> Void) -> ActionSheetController {
+    let sheet = ActionSheetController(presentationData: presentationData)
+    var selected: LegacyComponentsActionSheetAction?
+    var buttons: [ActionSheetItem] = []
+    var cancelButtons: [ActionSheetItem] = []
+    for action in actions {
+        let cancel = action.type == LegacyComponentsActionSheetActionTypeCancel
+        let item = ActionSheetButtonItem(title: action.title, color: action.type == LegacyComponentsActionSheetActionTypeDestructive ? .destructive : .accent, font: cancel ? .bold : .default, action: { [weak sheet] in
+            selected = action
+            sheet?.dismissAnimated()
+        })
+        if cancel { cancelButtons.append(item) } else { buttons.append(item) }
+    }
+    sheet.setItemGroups([buttons, cancelButtons].filter { !$0.isEmpty }.map { ActionSheetItemGroup(items: $0) })
+    sheet.dismissed = { _ in completion(selected) }
+    return sheet
+}
+
 public final class LegacyControllerContext: NSObject, LegacyComponentsContext {
     public private(set) weak var controller: ViewController?
     private let theme: PresentationTheme?
@@ -272,6 +348,76 @@ public final class LegacyControllerContext: NSObject, LegacyComponentsContext {
         return nil
     }
     
+    public func presentPhotoCarousel(_ carousel: TGAttachmentCarouselItemView!, menu: TGMenuSheetController!, actions: [TGMenuSheetButtonItemView]!) -> Bool {
+        guard #available(iOS 26.0, *), let controller = self.controller, let carousel, let menu, let actions else { return false }
+        var data = legacyContextGet()?.sharedContext.currentPresentationData.with { $0 } ?? defaultPresentationData()
+        if let theme = self.theme { data = data.withUpdated(theme: theme) }
+        let sheet = ActionSheetController(presentationData: data)
+        carousel.menuController = menu
+        carousel.useStandaloneTiles()
+        let preview = LegacyPhotoCarouselView(context: self, pallete: self.menuSheetPallete(), itemViews: [carousel], sizeClass: .compact, dark: data.theme.overallDarkAppearance, borderless: false)!
+        let header = LegacyPhotoCarouselItem(preview: preview)
+        let buttons = actions.map { action in
+            ActionSheetButtonItem(title: action.title, color: action.buttonType == TGMenuSheetButtonTypeDestructive ? .destructive : .accent, font: action.buttonType == TGMenuSheetButtonTypeCancel ? .bold : .default, action: { action.action?() })
+        }
+        let cancelButtons = zip(actions, buttons).compactMap { $0.0.buttonType == TGMenuSheetButtonTypeCancel ? $0.1 : nil }
+        sheet.setItemGroups([ActionSheetItemGroup(items: [header] + buttons)])
+        let doneTitle = data.strings.Common_Done
+        var showingSelection = false
+        carousel.hostedSelectionChanged = { [weak sheet, weak carousel, weak preview] selected in
+            guard let sheet, let carousel, let preview, selected != showingSelection else { return }
+            showingSelection = selected
+            let done = ActionSheetButtonItem(title: doneTitle, font: .bold, action: { [weak carousel] in
+                carousel?.sendPressed?(nil, false, false, 0, false)
+            })
+            let header = LegacyPhotoCarouselItem(preview: preview)
+            sheet.setItemGroups([ActionSheetItemGroup(items: [header] + (selected ? [done] + cancelButtons : buttons))])
+        }
+        var finish: (() -> Void)?
+        menu.dismissHostedActions = { [weak menu, weak sheet] animated, manual, completion in
+            guard let menu, let sheet else { return }
+            if finish == nil {
+                menu.willDismiss?(manual)
+                finish = {
+                    menu.customRemoveFromParentViewController?()
+                    menu.didDismiss?(manual)
+                    completion?()
+                }
+            }
+            if animated {
+                sheet.dismissAnimated()
+            } else {
+                menu.dismissHostedActions = nil
+                sheet.dismissed = nil
+                sheet.presentingViewController?.dismiss(animated: false)
+                finish?()
+                finish = nil
+            }
+        }
+        sheet.dismissed = { _ in
+            menu.dismissHostedActions = nil
+            carousel.hostedSelectionChanged = nil
+            if let finishAction = finish {
+                finish = nil
+                finishAction()
+            } else {
+                menu.willDismiss?(true)
+                menu.customRemoveFromParentViewController?()
+                menu.didDismiss?(true)
+            }
+        }
+        controller.present(sheet, in: .current)
+        return true
+    }
+
+    public func presentBottomActionSheet(_ actions: [LegacyComponentsActionSheetAction]!, completion: ((LegacyComponentsActionSheetAction?) -> Void)!) {
+        guard let controller = self.controller else { completion?(nil); return }
+        var data = legacyContextGet()?.sharedContext.currentPresentationData.with { $0 } ?? defaultPresentationData()
+        if let theme = self.theme { data = data.withUpdated(theme: theme) }
+        let sheet = makeLegacyButtonActionSheet(presentationData: data, actions: actions ?? [], completion: { completion?($0) })
+        controller.present(sheet, in: .window(.root))
+    }
+
     public func presentActionSheet(_ actions: [LegacyComponentsActionSheetAction]!, view: UIView!, completion: ((LegacyComponentsActionSheetAction?) -> Void)!) {
         self.presentActionSheet(actions, view: view, sourceRect: nil, completion: completion)
     }

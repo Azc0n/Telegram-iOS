@@ -160,6 +160,12 @@ private final class WindowRootViewController: UIViewController {
         }
     }
     
+    @available(iOS 27.1, *)
+    override var childForPreferredVerticalBarBehavior: UIViewController? {
+        // Native bars hosted by a Telegram presentation participate in UIKit's window-level decision.
+        return children.last { $0.viewIfLoaded?.window != nil && $0.preferredVerticalBarBehavior == .disabled }
+    }
+
     override var preferredStatusBarStyle: UIStatusBarStyle {
         return self.statusBarStyle
     }

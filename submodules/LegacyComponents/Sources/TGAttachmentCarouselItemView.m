@@ -37,6 +37,9 @@
 const CGSize TGAttachmentCellSize = { 84.0f, 84.0f };
 const CGFloat TGAttachmentEdgeInset = 8.0f;
 
+// Corner radius of the square thumbnail in the gift confirmation header.
+static const CGFloat TGHostedAttachmentTileRadius = 12.0;
+
 const CGFloat TGAttachmentZoomedPhotoRemainer = 32.0f;
 
 const CGFloat TGAttachmentZoomedPhotoHeight = 198.0f;
@@ -382,6 +385,45 @@ const NSUInteger TGAttachmentDisplayedAssetLimit = 500;
     [_sendFileItemView setPallete:pallete];
 }
 
+- (void)useStandaloneTiles
+{
+    self.requiresClearBackground = true;
+    [_cameraView removeCorners];
+    _cameraView.clipsToBounds = true;
+    _cameraView.layer.cornerRadius = TGHostedAttachmentTileRadius;
+    for (TGAttachmentAssetCell *cell in _collectionView.visibleCells) {
+        [self updateAppearanceForCell:cell];
+    }
+}
+
+- (void)updateTileSideInset:(CGFloat)inset
+{
+    UIEdgeInsets contentInset = _collectionView.contentInset;
+    if (contentInset.left == inset && contentInset.right == inset)
+        return;
+
+    CGPoint offset = _collectionView.contentOffset;
+    offset.x += contentInset.left - inset;
+    contentInset.left = inset;
+    contentInset.right = inset;
+    _collectionView.contentInset = contentInset;
+    _collectionView.contentOffset = offset;
+    [_smallLayout invalidateLayout];
+    [_largeLayout invalidateLayout];
+    [self setNeedsLayout];
+}
+
+- (void)updateAppearanceForCell:(TGAttachmentAssetCell *)cell
+{
+    if (self.requiresClearBackground) {
+        // The legacy palette paints the corners in the sheet's background color.
+        cell.pallete = nil;
+        cell.layer.cornerRadius = TGHostedAttachmentTileRadius;
+    } else {
+        cell.pallete = _pallete;
+    }
+}
+
 - (void)setRemainingHeight:(CGFloat)remainingHeight
 {
     _remainingHeight = remainingHeight;
@@ -416,7 +458,8 @@ const NSUInteger TGAttachmentDisplayedAssetLimit = 500;
     _smallMaxPhotoSize = CGSizeMake(ceil(smallHeight * TGAttachmentZoomedPhotoAspectRatio), smallHeight);
     
     CGRect frame = _collectionView.frame;
-    frame.size.height = _maxPhotoSize.height + TGAttachmentEdgeInset * 2;
+    UIEdgeInsets insets = [self tileInsets];
+    frame.size.height = _maxPhotoSize.height + insets.top + insets.bottom;
     _collectionView.frame = frame;
 }
 
@@ -498,9 +541,10 @@ const NSUInteger TGAttachmentDisplayedAssetLimit = 500;
     if (_cameraView == nil)
         return;
     
-    CGFloat size = TGAttachmentCellSize.height;
+    CGFloat size = [self compactTileSide];
     progress = zoomedIn ? progress : 1.0f - progress;
-    _cameraView.frame = CGRectMake(_smallLayout.minimumLineSpacing - (size + _smallLayout.minimumLineSpacing) * progress, 0, TGAttachmentCellSize.width + (size - TGAttachmentCellSize.width) * progress, TGAttachmentCellSize.height + (size - TGAttachmentCellSize.height) * progress);
+    CGFloat leading = [self tileInsets].left;
+    _cameraView.frame = CGRectMake(leading - (size + leading) * progress, 0, size, size);
     [_cameraView setZoomedProgress:progress];
 }
 
@@ -566,7 +610,7 @@ const NSUInteger TGAttachmentDisplayedAssetLimit = 500;
     for (TGMenuSheetItemView *itemView in self.underlyingViews)
         [itemView setHidden:zoomed animated:animated];
     
-    [_sendMediaItemView setHidden:!zoomed animated:animated];
+    [_sendMediaItemView setHidden:!zoomed || self.hostedSelectionChanged != nil animated:animated];
     [_sendFileItemView setHidden:!zoomed animated:animated];
     
     [self _updateVisibleItems];
@@ -610,6 +654,8 @@ const NSUInteger TGAttachmentDisplayedAssetLimit = 500;
     if (_document)
     {
         _sendMediaItemView.title = TGLocalized(@"Common.Done");
+        if (self.hostedSelectionChanged != nil)
+            self.hostedSelectionChanged(activated);
         return;
     }
     
@@ -646,7 +692,7 @@ const NSUInteger TGAttachmentDisplayedAssetLimit = 500;
 - (void)setSelectedMode:(bool)selected animated:(bool)animated
 {
     [self.underlyingViews.firstObject setHidden:selected animated:animated];
-    [_sendMediaItemView setHidden:!selected animated:animated];
+    [_sendMediaItemView setHidden:!selected || self.hostedSelectionChanged != nil animated:animated];
 }
 
 - (bool)zoomedModeSupported
@@ -671,17 +717,33 @@ const NSUInteger TGAttachmentDisplayedAssetLimit = 500;
 
 #pragma mark -
 
-- (CGFloat)_preferredHeightForZoomedIn:(bool)zoomedIn progress:(CGFloat)progress screenHeight:(CGFloat)__unused screenHeight
+- (UIEdgeInsets)tileInsets
+{
+    if (self.requiresClearBackground) {
+        // The host supplies 16 pt around the actions and 8 pt between rows.
+        // Match the reference’s 22 pt top/leading inset and 26 pt visual gap to the actions.
+        CGFloat edge = MAX(0.0, 22.0 - _collectionView.contentInset.left);
+        return UIEdgeInsetsMake(edge, edge, 18.0, edge);
+    }
+    return UIEdgeInsetsMake(TGAttachmentEdgeInset, TGAttachmentEdgeInset, TGAttachmentEdgeInset, TGAttachmentEdgeInset);
+}
+
+- (CGFloat)compactTileSide
+{
+    return self.requiresClearBackground ? 75.0 : TGAttachmentCellSize.width;
+}
+
+- (CGFloat)_preferredHeightForZoomedIn:(bool)zoomedIn progress:(CGFloat)progress
 {
     progress = zoomedIn ? progress : 1.0f - progress;
     
-    CGFloat inset = TGAttachmentEdgeInset * 2;
-    CGFloat cellHeight = TGAttachmentCellSize.height;
+    UIEdgeInsets insets = [self tileInsets];
+    CGFloat cellHeight = [self compactTileSide];
     CGFloat targetCellHeight = _smallActivated ? _smallMaxPhotoSize.height : _maxPhotoSize.height;
     
     cellHeight = cellHeight + (targetCellHeight - cellHeight) * progress;
     
-    return cellHeight + inset;
+    return cellHeight + insets.top + insets.bottom;
 }
 
 - (CGFloat)_heightCorrectionForZoomedIn:(bool)zoomedIn progress:(CGFloat)progress
@@ -692,7 +754,7 @@ const NSUInteger TGAttachmentDisplayedAssetLimit = 500;
     return -(correction * progress);
 }
 
-- (CGFloat)preferredHeightForWidth:(CGFloat)__unused width screenHeight:(CGFloat)screenHeight
+- (CGFloat)preferredHeightForWidth:(CGFloat)width screenHeight:(CGFloat)__unused screenHeight
 {
     if (_collapsed) {
         self.alpha = 0.0f;
@@ -700,11 +762,13 @@ const NSUInteger TGAttachmentDisplayedAssetLimit = 500;
     }
     
     CGFloat progress = _zoomingIn ? _zoomingProgress : 1.0f;
-    return [self _preferredHeightForZoomedIn:_zoomedIn progress:progress screenHeight:screenHeight];
+    return [self _preferredHeightForZoomedIn:_zoomedIn progress:progress];
 }
 
 - (CGFloat)contentHeightCorrection
 {
+    if (self.requiresClearBackground)
+        return 0.0;
     CGFloat progress = _zoomingIn ? _zoomingProgress : 1.0f;
     return [self _heightCorrectionForZoomedIn:_zoomedIn progress:progress];
 }
@@ -925,7 +989,11 @@ const NSUInteger TGAttachmentDisplayedAssetLimit = 500;
         controller.stickersContext = _stickersContext;
         controller.dontHideStatusBar = true;
         
-        TGMediaAvatarEditorTransition *transition = [[TGMediaAvatarEditorTransition alloc] initWithController:controller fromView:referenceViewForAsset(asset)];
+        UIView *sourceTile = referenceViewForAsset(asset);
+        TGMediaAvatarEditorTransition *transition = [[TGMediaAvatarEditorTransition alloc] initWithController:controller fromView:sourceTile];
+        if (self.requiresClearBackground) {
+            transition.referenceCornerRadius = sourceTile.layer.cornerRadius;
+        }
         
         controller.didFinishRenderingFullSizeImage = ^(UIImage *resultImage)
         {
@@ -1096,7 +1164,7 @@ const NSUInteger TGAttachmentDisplayedAssetLimit = 500;
     }
     
     TGAttachmentAssetCell *cell = [collectionView dequeueReusableCellWithReuseIdentifier:cellIdentifier forIndexPath:indexPath];
-    cell.pallete = _pallete;
+    [self updateAppearanceForCell:cell];
     NSInteger pivotIndex = NSNotFound;
     NSInteger limit = 0;
     if (_pivotInItemIndex != NSNotFound)
@@ -1181,29 +1249,29 @@ const NSUInteger TGAttachmentDisplayedAssetLimit = 500;
         return CGSizeMake(maxPhotoSize.height, maxPhotoSize.height);
     }
     
-    return TGAttachmentCellSize;
+    CGFloat side = [self compactTileSide];
+    return CGSizeMake(side, side);
 }
 
-- (UIEdgeInsets)collectionView:(UICollectionView *)__unused collectionView layout:(UICollectionViewLayout *)collectionViewLayout insetForSectionAtIndex:(NSInteger)__unused section
+- (UIEdgeInsets)collectionView:(UICollectionView *)collectionView layout:(UICollectionViewLayout *)collectionViewLayout insetForSectionAtIndex:(NSInteger)__unused section
 {
-    CGFloat edgeInset = TGAttachmentEdgeInset;
-    CGFloat leftInset = [self hasCameraInCurrentMode] ? 2 * edgeInset + 84.0f : edgeInset;
+    UIEdgeInsets insets = [self tileInsets];
+    CGFloat leftInset = insets.left;
+    if ([self hasCameraInCurrentMode])
+        leftInset += [self compactTileSide] + _smallLayout.minimumLineSpacing;
     
     CGFloat height = self.frame.size.height;
     
     if (collectionViewLayout == _smallLayout)
-        height = [self _preferredHeightForZoomedIn:false progress:1.0f screenHeight:self.screenHeight];
+        height = [self _preferredHeightForZoomedIn:false progress:1.0f];
     else if (collectionViewLayout == _largeLayout)
-        height = [self _preferredHeightForZoomedIn:true progress:1.0f screenHeight:self.screenHeight];
+        height = [self _preferredHeightForZoomedIn:true progress:1.0f];
     
-    CGFloat cellHeight = height - 2 * edgeInset;
-    CGFloat topInset = _collectionView.frame.size.height - cellHeight - edgeInset;
-    CGFloat bottomInset = edgeInset;
-    
-    return UIEdgeInsetsMake(topInset, leftInset, bottomInset, edgeInset);
+    CGFloat topInset = _collectionView.frame.size.height - height + insets.top;
+    return UIEdgeInsetsMake(topInset, leftInset, insets.bottom, insets.right);
 }
 
-- (CGFloat)collectionView:(UICollectionView *)__unused collectionView layout:(UICollectionViewLayout *)__unused collectionViewLayout minimumLineSpacingForSectionAtIndex:(NSInteger)__unused section
+- (CGFloat)collectionView:(UICollectionView *)collectionView layout:(UICollectionViewLayout *)collectionViewLayout minimumLineSpacingForSectionAtIndex:(NSInteger)__unused section
 {
     return _smallLayout.minimumLineSpacing;
 }
@@ -1281,12 +1349,13 @@ const NSUInteger TGAttachmentDisplayedAssetLimit = 500;
     CGRect frame = _collectionView.frame;
     frame.size.width = self.frame.size.width;
     
-    frame.size.height = (_smallActivated ? _smallMaxPhotoSize.height : _maxPhotoSize.height) + TGAttachmentEdgeInset * 2;
+    UIEdgeInsets insets = [self tileInsets];
+    frame.size.height = (_smallActivated ? _smallMaxPhotoSize.height : _maxPhotoSize.height) + insets.top + insets.bottom;
     frame.origin.y = self.frame.size.height - frame.size.height;
     
     if (!CGRectEqualToRect(frame, _collectionView.frame))
     {
-        bool invalidate = fabs(_collectionView.frame.size.height - frame.size.height) > FLT_EPSILON;
+        bool invalidate = !CGSizeEqualToSize(_collectionView.frame.size, frame.size);
         
         _collectionView.frame = frame;
 
@@ -1299,11 +1368,14 @@ const NSUInteger TGAttachmentDisplayedAssetLimit = 500;
     }
     
     CGFloat height = self.frame.size.height;
-    CGFloat cellHeight = height - 2 * TGAttachmentEdgeInset;
-    CGFloat topInset = _collectionView.frame.size.height - cellHeight - TGAttachmentEdgeInset;
+    CGFloat topInset = _collectionView.frame.size.height - height + insets.top;
     
     frame = _cameraView.frame;
+    if (!_zoomingIn && !_zoomedIn)
+        frame.origin.x = insets.left;
     frame.origin.y = topInset;
+    CGFloat side = [self compactTileSide];
+    frame.size = CGSizeMake(side, side);
     _cameraView.frame = frame;
     
     [self _layoutButtonItemViews];

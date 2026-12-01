@@ -111,12 +111,15 @@ public final class ResizableSheetComponent<ChildEnvironmentType: Sendable & Equa
         case color(UIColor)
     }
 
+    public static var headerItemSideInset: CGFloat { 16.0 }
+
     public static func bottomItemSideInset(inputHeight: CGFloat) -> CGFloat {
         return inputHeight > 0.0 ? 16.0 : 30.0
     }
 
     public let content: AnyComponent<ChildEnvironmentType>
     public let titleItem: AnyComponent<Empty>?
+    public let centersTitleInWindow: Bool
     public let leftItem: AnyComponent<Empty>?
     public let rightItem: AnyComponent<Empty>?
     public let hasTopEdgeEffect: Bool
@@ -144,6 +147,7 @@ public final class ResizableSheetComponent<ChildEnvironmentType: Sendable & Equa
     public init(
         content: AnyComponent<ChildEnvironmentType>,
         titleItem: AnyComponent<Empty>? = nil,
+        centersTitleInWindow: Bool = false,
         leftItem: AnyComponent<Empty>? = nil,
         rightItem: AnyComponent<Empty>? = nil,
         hasTopEdgeEffect: Bool = true,
@@ -168,6 +172,7 @@ public final class ResizableSheetComponent<ChildEnvironmentType: Sendable & Equa
     ) {
         self.content = content
         self.titleItem = titleItem
+        self.centersTitleInWindow = centersTitleInWindow
         self.leftItem = leftItem
         self.rightItem = rightItem
         self.hasTopEdgeEffect = hasTopEdgeEffect
@@ -195,7 +200,7 @@ public final class ResizableSheetComponent<ChildEnvironmentType: Sendable & Equa
         if lhs.content != rhs.content {
             return false
         }
-        if lhs.titleItem != rhs.titleItem {
+        if lhs.titleItem != rhs.titleItem || lhs.centersTitleInWindow != rhs.centersTitleInWindow {
             return false
         }
         if lhs.leftItem != rhs.leftItem {
@@ -390,8 +395,7 @@ public final class ResizableSheetComponent<ChildEnvironmentType: Sendable & Equa
             self.containerView.layer.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
 
             self.backgroundLayer = SimpleLayer()
-            self.backgroundLayer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-            self.backgroundLayer.cornerRadius = 40.0
+            applyResizableSheetTopCorners(to: self.backgroundLayer)
 
             self.backgroundHandleView = UIImageView()
 
@@ -407,8 +411,7 @@ public final class ResizableSheetComponent<ChildEnvironmentType: Sendable & Equa
 
             self.topEdgeEffectView = EdgeEffectView()
             self.topEdgeEffectView.clipsToBounds = true
-            self.topEdgeEffectView.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-            self.topEdgeEffectView.layer.cornerRadius = 40.0
+            applyResizableSheetTopCorners(to: self.topEdgeEffectView.layer)
             self.topEdgeEffectView.isUserInteractionEnabled = false
 
             self.bottomEdgeEffectView = EdgeEffectView()
@@ -1088,14 +1091,27 @@ public final class ResizableSheetComponent<ChildEnvironmentType: Sendable & Equa
                     self.titleItemView = titleItemView
                 }
 
+                let titleWidth: CGFloat
+                if component.centersTitleInWindow {
+                    let inset = 72.0 + max(rawSideInset + headerCornerInsets.left, rawRightSideInset + headerCornerInsets.right)
+                    titleWidth = max(0.0, layoutSize.width - 2.0 * inset)
+                } else {
+                    titleWidth = containerSize.width - 144.0 - headerCornerInsets.left - headerCornerInsets.right
+                }
                 let titleItemSize = titleItemView.update(
                     transition: titleItemTransition,
                     component: titleItem,
                     environment: {},
-                    containerSize: CGSize(width: containerSize.width - 72.0 * 2.0 - headerCornerInsets.left - headerCornerInsets.right, height: 66.0)
+                    containerSize: CGSize(width: titleWidth, height: 66.0)
                 )
-                let titleCenteringRightInset = headerCornerInsets.right - islandHeaderInset
-                var titleItemFrame = CGRect(origin: CGPoint(x: rawSideInset + headerCornerInsets.left + floorToScreenPixels((containerSize.width - headerCornerInsets.left - titleCenteringRightInset - titleItemSize.width)) / 2.0, y: floorToScreenPixels(38.0 - titleItemSize.height * 0.5)), size: titleItemSize)
+                let titleX: CGFloat
+                if component.centersTitleInWindow {
+                    titleX = floorToScreenPixels((layoutSize.width - titleItemSize.width) * 0.5)
+                } else {
+                    let rightInset = headerCornerInsets.right - islandHeaderInset
+                    titleX = rawSideInset + headerCornerInsets.left + floorToScreenPixels(containerSize.width - headerCornerInsets.left - rightInset - titleItemSize.width) / 2.0
+                }
+                var titleItemFrame = CGRect(origin: CGPoint(x: titleX, y: floorToScreenPixels(38.0 - titleItemSize.height * 0.5)), size: titleItemSize)
                 if islandHeaderLayout != nil {
                     islandHeaderLayout?.titleFrame = titleItemFrame
                     if let shifted = islandHeaderLayout?.frames(shift: self.headerIslandShift).title {
@@ -1130,7 +1146,7 @@ public final class ResizableSheetComponent<ChildEnvironmentType: Sendable & Equa
                     environment: {},
                     containerSize: CGSize(width: 66.0, height: 66.0)
                 )
-                let leftItemFrame = CGRect(origin: CGPoint(x: rawSideInset + 16.0 + headerCornerInsets.left, y: 16.0), size: leftItemSize)
+                let leftItemFrame = CGRect(origin: CGPoint(x: rawSideInset + ResizableSheetComponent.headerItemSideInset + headerCornerInsets.left, y: 16.0), size: leftItemSize)
                 if let view = leftItemView.view {
                     if view.superview == nil {
                         self.navigationBarContainer.addSubview(view)
@@ -1171,7 +1187,7 @@ public final class ResizableSheetComponent<ChildEnvironmentType: Sendable & Equa
                     environment: {},
                     containerSize: CGSize(width: 66.0, height: 66.0)
                 )
-                var rightItemFrame = CGRect(origin: CGPoint(x: layoutSize.width - rawRightSideInset - 16.0 - (headerCornerInsets.right - islandHeaderInset) - rightItemSize.width, y: 16.0), size: rightItemSize)
+                var rightItemFrame = CGRect(origin: CGPoint(x: layoutSize.width - rawRightSideInset - ResizableSheetComponent.headerItemSideInset - (headerCornerInsets.right - islandHeaderInset) - rightItemSize.width, y: 16.0), size: rightItemSize)
                 if islandHeaderLayout != nil {
                     islandHeaderLayout?.rightItemFrame = rightItemFrame
                     if let shifted = islandHeaderLayout?.frames(shift: self.headerIslandShift).rightItem {

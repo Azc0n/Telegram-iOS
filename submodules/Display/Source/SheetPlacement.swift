@@ -1,5 +1,11 @@
 import UIKit
 
+public func applyResizableSheetTopCorners(to layer: CALayer) {
+    layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+    layer.cornerRadius = 40.0
+    layer.cornerCurve = .circular
+}
+
 /// Where a bottom sheet sits across its container, and the side insets its content should lay out against.
 ///
 /// The side safe insets differ only beside iPhone Duo's side strip. Everywhere else (both zero, or a notch on

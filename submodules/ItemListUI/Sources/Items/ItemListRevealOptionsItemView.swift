@@ -7,6 +7,10 @@ import AsyncDisplayKit
 /// that are not list item nodes. Keep the two in step: a change to one's mechanics belongs in the other.
 open class ItemListRevealOptionsItemView: UIView, UIGestureRecognizerDelegate {
     private var validLayout: (CGSize, CGFloat, CGFloat)?
+
+    private final var revealLayout: (frame: CGRect, leftInset: CGFloat, rightInset: CGFloat)? {
+        return itemListRevealLayout(self.validLayout, withinContentBounds: self is ItemListRevealWithinContentBounds)
+    }
     
     private var leftRevealNode: ItemListRevealOptionsNode?
     private var rightRevealNode: ItemListRevealOptionsNode?
@@ -379,7 +383,7 @@ open class ItemListRevealOptionsItemView: UIView, UIGestureRecognizerDelegate {
     }
 
     func handleRevealGesture(state: UIGestureRecognizer.State, direction: CGFloat, translation: CGFloat, velocity: CGFloat, location: CGPoint) {
-        guard !self.suppressGestureEvents, let (size, _, _) = self.validLayout else { return }
+        guard !self.suppressGestureEvents, let frame = self.revealLayout?.frame else { return }
         switch state {
         case .began:
             self.cancelRevealContextGestures(in: self)
@@ -409,7 +413,7 @@ open class ItemListRevealOptionsItemView: UIView, UIGestureRecognizerDelegate {
             fallthrough
         case .changed:
             let wasArmed = self.motion.isArmed
-            let distance = self.revealDirection < 0 ? location.x : size.width - location.x
+            let distance = self.revealDirection < 0 ? location.x - frame.minX : frame.maxX - location.x
             self.motion.change(translation: Double(translation * self.revealDirection), velocity: Double(velocity * self.revealDirection), distanceFromCommitEdge: Double(distance), reduceMotion: UIAccessibility.isReduceMotionEnabled)
             if wasArmed != self.motion.isArmed { self.hapticFeedback?.tap() }
             self.renderRevealMotion()
@@ -465,12 +469,12 @@ open class ItemListRevealOptionsItemView: UIView, UIGestureRecognizerDelegate {
     }
 
     private func updateActiveRevealMetrics() {
-        guard let (size, leftInset, rightInset) = self.validLayout, let node = self.activeRevealNode else { return }
+        guard let (frame, leftInset, rightInset) = self.revealLayout, let node = self.activeRevealNode else { return }
         let sideInset = self.revealDirection > 0 ? leftInset : rightInset
-        var revealSize = node.measure(CGSize(width: .greatestFiniteMagnitude, height: size.height))
+        var revealSize = node.measure(CGSize(width: .greatestFiniteMagnitude, height: frame.height))
         revealSize.width += sideInset
         node.bounds = CGRect(origin: .zero, size: revealSize)
-        self.motion.configure(node.motionParameters(width: size.width, sideInset: sideInset, displayScale: self.traitCollection.displayScale))
+        self.motion.configure(node.motionParameters(width: frame.width, sideInset: sideInset, displayScale: self.traitCollection.displayScale))
     }
 
     public func updateLayout(size: CGSize, leftInset: CGFloat, rightInset: CGFloat) {
@@ -496,7 +500,7 @@ open class ItemListRevealOptionsItemView: UIView, UIGestureRecognizerDelegate {
     }
 
     private func renderRevealMotion() {
-        guard let (size, _, _) = self.validLayout else { return }
+        guard let frame = self.revealLayout?.frame else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -513,8 +517,8 @@ open class ItemListRevealOptionsItemView: UIView, UIGestureRecognizerDelegate {
         }
         if let node = self.activeRevealNode {
             let distance = max(0, CGFloat(self.motion.body.value))
-            let x = self.revealDirection > 0 ? min(distance - node.bounds.width, 0) : size.width - distance
-            node.position = CGPoint(x: x + node.bounds.width / 2, y: node.bounds.height / 2)
+            let x = self.revealDirection > 0 ? frame.minX + min(distance - node.bounds.width, 0) : frame.maxX - distance
+            node.position = CGPoint(x: x + node.bounds.width / 2, y: frame.midY)
             node.render(motion: self.motion)
         }
         self.updateRevealOffset(offset: self.revealOffset, transition: .immediate)
@@ -630,14 +634,14 @@ open class ItemListRevealOptionsItemView: UIView, UIGestureRecognizerDelegate {
     }
 
     open func animateRevealOptionsFill(completion: (() -> Void)? = nil) {
-        guard let (size, _, _) = self.validLayout, self.activeRevealNode != nil else { completion?(); return }
+        guard let frame = self.revealLayout?.frame, self.activeRevealNode != nil else { completion?(); return }
         self.cancelRevealRecognizers()
         self.layer.allowsGroupOpacity = true
         self.animationCompletion = { [weak self] in
             self?.layer.allowsGroupOpacity = false
             completion?()
         }
-        self.motion.settle(to: Double(size.width + 74), velocity: self.motion.body.velocity, animated: !UIAccessibility.isReduceMotionEnabled, filling: true)
+        self.motion.settle(to: Double(frame.width + 74), velocity: self.motion.body.velocity, animated: !UIAccessibility.isReduceMotionEnabled, filling: true)
         self.renderRevealMotion()
         self.startRevealAnimation()
     }

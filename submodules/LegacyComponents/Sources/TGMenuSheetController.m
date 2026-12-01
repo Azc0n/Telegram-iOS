@@ -565,6 +565,10 @@ typedef enum
         _ignoreNextDismissal = false;
         return;
     }
+    if (self.dismissHostedActions != nil) {
+        self.dismissHostedActions(animated, manual, completion);
+        return;
+    }
     
     bool compact = ([self sizeClass] == UIUserInterfaceSizeClassCompact);
     

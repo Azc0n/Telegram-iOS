@@ -23,6 +23,7 @@ public func presentLegacyAvatarPicker(holder: Atomic<NSObject?>, signup: Bool, t
     present(legacyController, nil)
         
     let mixin = TGMediaAvatarMenuMixin(context: legacyController.context, parentController: emptyController, hasSearchButton: false, hasDeleteButton: false, hasViewButton: openCurrent != nil, personalPhoto: true, isVideo: false, saveEditedPhotos: false, saveCapturedMedia: false, signup: signup, forum: false, title: nil, isSuggesting: false)!
+    mixin.useHostedPhotoCarousel = true
     let _ = holder.swap(mixin)
     mixin.didFinishWithImage = { image in
         guard let image = image else {
@@ -39,8 +40,8 @@ public func presentLegacyAvatarPicker(holder: Atomic<NSObject?>, signup: Bool, t
     mixin.didFinishWithView = {
         openCurrent?()
     }
-    mixin.didDismiss = { [weak legacyController] in
-        let _ = holder.swap(nil)
+    mixin.didDismiss = { [weak legacyController, weak mixin] in
+        let _ = holder.modify { $0 === mixin ? nil : $0 }
         legacyController?.dismiss()
     }
     let menuController = mixin.present()

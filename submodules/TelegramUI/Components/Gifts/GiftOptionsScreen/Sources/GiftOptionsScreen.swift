@@ -578,6 +578,14 @@ final class GiftOptionsScreenComponent: Component {
             }
         }
                 
+        private func firstColumnX(count: Int, columnWidth: CGFloat, spacing: CGFloat, safeInsets: UIEdgeInsets) -> CGFloat {
+            let leadingInset = safeInsets.left + 16.0
+            guard self.isInAttachmentMenu, safeInsets.left != safeInsets.right, count < 3 else {
+                return leadingInset
+            }
+            return leadingInset + CGFloat(3 - count) * (columnWidth + spacing) * 0.5
+        }
+
         private func updateScrolling(interactive: Bool = false, transition: ComponentTransition) {
             guard let environment = self.environment, let component = self.component else {
                 return
@@ -586,6 +594,8 @@ final class GiftOptionsScreenComponent: Component {
             let theme = self.isInAttachmentMenu ? environment.theme.withModalBlocksBackground() : environment.theme
             
             let availableWidth = self.scrollView.bounds.width
+            let usesAttachmentInsets = self.isInAttachmentMenu && environment.safeInsets.left != environment.safeInsets.right
+            let bandCenterX = usesAttachmentInsets ? self.scrollView.bounds.inset(by: environment.safeInsets).midX : availableWidth / 2.0
             let contentOffset = self.scrollView.contentOffset.y
                         
             let topPanelAlpha = min(20.0, contentOffset) / 20.0
@@ -621,17 +631,17 @@ final class GiftOptionsScreenComponent: Component {
                 if let descriptionPosition = self.starsDescription.view?.frame.minY {
                     starsTitlePosition = descriptionPosition - 28.0
                 }
-                transition.setPosition(view: starsTitleView, position: CGPoint(x: availableWidth / 2.0, y: max(topInset + starsTitlePosition - starsTitleOffset, environment.statusBarHeight + (environment.navigationHeight - environment.statusBarHeight) / 2.0)))
+                transition.setPosition(view: starsTitleView, position: CGPoint(x: bandCenterX, y: max(topInset + starsTitlePosition - starsTitleOffset, environment.statusBarHeight + (environment.navigationHeight - environment.statusBarHeight) / 2.0)))
                 transition.setScale(view: starsTitleView, scale: starsTitleScale)
             }
             
             if let premiumTitleView = self.premiumTitle.view {
-                transition.setPosition(view: premiumTitleView, position: CGPoint(x: availableWidth / 2.0, y: max(premiumTitleInitialPosition - premiumTitleOffset, environment.statusBarHeight + (environment.navigationHeight - environment.statusBarHeight) / 2.0) - premiumTitleAdditionalOffset))
+                transition.setPosition(view: premiumTitleView, position: CGPoint(x: bandCenterX, y: max(premiumTitleInitialPosition - premiumTitleOffset, environment.statusBarHeight + (environment.navigationHeight - environment.statusBarHeight) / 2.0) - premiumTitleAdditionalOffset))
                 transition.setScale(view: premiumTitleView, scale: premiumTitleScale)
             }
             
             if let headerView = self.header.view {
-                transition.setPosition(view: headerView, position: CGPoint(x: availableWidth / 2.0, y: headerTopInset + headerView.bounds.height / 2.0 - 30.0 - premiumTitleOffset * premiumTitleScale))
+                transition.setPosition(view: headerView, position: CGPoint(x: bandCenterX, y: headerTopInset + headerView.bounds.height / 2.0 - 30.0 - premiumTitleOffset * premiumTitleScale))
                 transition.setScale(view: headerView, scale: premiumTitleScale)
             }
             
@@ -647,9 +657,10 @@ final class GiftOptionsScreenComponent: Component {
                 let starsOptionSize = CGSize(width: optionWidth, height: 154.0)
                 
                 var validIds: [AnyHashable] = []
-                var itemFrame = CGRect(origin: CGPoint(x: sideInset, y: self.starsItemsOrigin), size: starsOptionSize)
+                let firstX = self.firstColumnX(count: starGifts.count, columnWidth: optionWidth, spacing: optionSpacing, safeInsets: environment.safeInsets)
+                var itemFrame = CGRect(origin: CGPoint(x: firstX, y: self.starsItemsOrigin), size: starsOptionSize)
                 
-                for gift in starGifts {
+                for (index, gift) in starGifts.enumerated() {
                     var isVisible = false
                     if visibleBounds.intersects(itemFrame) {
                         isVisible = true
@@ -821,7 +832,7 @@ final class GiftOptionsScreenComponent: Component {
                         }
                     }
                     itemFrame.origin.x += itemFrame.width + optionSpacing
-                    if itemFrame.maxX > availableWidth {
+                    if usesAttachmentInsets ? (index + 1).isMultiple(of: 3) : itemFrame.maxX > availableWidth {
                         itemFrame.origin.x = sideInset
                         itemFrame.origin.y += starsOptionSize.height + optionSpacing
                     }
@@ -1145,7 +1156,10 @@ final class GiftOptionsScreenComponent: Component {
             // content is centered in the band between the insets. With equal insets these are the old values.
             let sideInset: CGFloat = 16.0 + environment.safeInsets.left
             let rightSideInset: CGFloat = 16.0 + environment.safeInsets.right
-            let bandCenterX: CGFloat = environment.safeInsets.left + (availableSize.width - environment.safeInsets.left - environment.safeInsets.right) / 2.0
+            let safeContentFrame = CGRect(origin: .zero, size: availableSize).inset(by: environment.safeInsets)
+            let bandCenterX = safeContentFrame.midX
+            let usesAttachmentInsets = self.isInAttachmentMenu && environment.safeInsets.left != environment.safeInsets.right
+            let giftContentWidth = usesAttachmentInsets ? safeContentFrame.width : availableSize.width
             let headerSideInset: CGFloat = 24.0 + environment.safeInsets.left
             // The header texts are centred on the band (`bandCenterX`), so they are also measured within it: beside
             // iPhone Duo's side strip a width of `W - 2 * headerSideInset` ran 18pt off the left edge. Equal insets
@@ -1192,7 +1206,7 @@ final class GiftOptionsScreenComponent: Component {
                     )
                 ),
                 environment: {},
-                containerSize: CGSize(width: min(414.0, availableSize.width), height: 220.0)
+                containerSize: CGSize(width: min(414.0, giftContentWidth), height: 220.0)
             )
             if let headerView = self.header.view {
                 if headerView.superview == nil {
@@ -1496,9 +1510,10 @@ final class GiftOptionsScreenComponent: Component {
                     var premiumOptionSize = CGSize(width: optionWidth, height: 178.0)
                     
                     var validIds: [AnyHashable] = []
-                    var itemFrame = CGRect(origin: CGPoint(x: sideInset, y: contentHeight), size: premiumOptionSize)
+                    let firstX = self.firstColumnX(count: premiumProducts.count, columnWidth: optionWidth, spacing: optionSpacing, safeInsets: environment.safeInsets)
+                    var itemFrame = CGRect(origin: CGPoint(x: firstX, y: contentHeight), size: premiumOptionSize)
                     
-                    for product in premiumProducts {
+                    for (index, product) in premiumProducts.enumerated() {
                         if let _ = product.starsPrice {
                             premiumOptionSize.height = 178.0 + 23.0
                         }
@@ -1597,7 +1612,7 @@ final class GiftOptionsScreenComponent: Component {
                             itemTransition.setFrame(view: itemView, frame: itemFrame)
                         }
                         itemFrame.origin.x += itemFrame.width + optionSpacing
-                        if itemFrame.maxX > availableSize.width {
+                        if usesAttachmentInsets ? (index + 1).isMultiple(of: 3) : itemFrame.maxX > availableSize.width {
                             itemFrame.origin.x = sideInset
                             itemFrame.origin.y += premiumOptionSize.height + optionSpacing
                         }
@@ -1782,7 +1797,7 @@ final class GiftOptionsScreenComponent: Component {
                         }
                     )),
                     environment: {},
-                    containerSize: CGSize(width: availableSize.width - 10.0 * 2.0, height: 50.0)
+                    containerSize: CGSize(width: giftContentWidth - 10.0 * 2.0, height: 50.0)
                 )
                 self.tabSelectorOrigin = contentHeight
                 if let tabSelectorView = self.tabSelector.view {

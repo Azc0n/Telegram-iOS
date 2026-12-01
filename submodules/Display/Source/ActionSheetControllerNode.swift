@@ -9,9 +9,14 @@ final class ActionSheetControllerNode: ASDisplayNode, ASScrollViewDelegate {
         didSet {
             self.itemGroupsContainerNode.theme = self.theme
             self.updateTheme()
+            if self.presentation != nil, let layout = self.validLayout {
+                self.containerLayoutUpdated(layout, transition: .immediate)
+            }
         }
     }
     
+    private var presentation: ActionSheetPresentation?
+    private var isClosing = false
     private var allowInputInset: Bool
     
     private let dismissTapView: UIView
@@ -66,19 +71,38 @@ final class ActionSheetControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 
         self.scrollView.delegate = self.wrappedScrollViewDelegate
         
-        self.addSubnode(self.scrollNode)
-        
-        self.scrollView.addSubview(self.dismissTapView)
-        
-        self.scrollView.addSubview(self.leftDimView)
-        self.scrollView.addSubview(self.rightDimView)
-        self.scrollView.addSubview(self.topDimView)
-        self.scrollView.addSubview(self.bottomDimView)
-        
-        self.dismissTapView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.dimNodeTap(_:))))
-        
-        self.scrollNode.addSubnode(self.itemGroupsContainerNode)
-        
+        if let makePresentation = ActionSheetController.makePresentation {
+            let groups = self.itemGroupsContainerNode
+            let presentation = makePresentation(groups.view, { [weak groups] size in
+                return groups?.updateLayout(constrainedSize: size, transition: .immediate) ?? .zero
+            }, { [weak self] animated in
+                guard let self, !self.isClosing else { return }
+                if animated {
+                    self.animateOut(cancelled: true)
+                } else {
+                    self.isClosing = true
+                    self.dismiss(true)
+                }
+            })
+            groups.presentationSpacing = presentation.itemSpacing
+            self.presentation = presentation
+            self.view.addSubview(presentation.view)
+        } else {
+            self.addSubnode(self.scrollNode)
+
+            self.scrollView.addSubview(self.dismissTapView)
+
+            self.scrollView.addSubview(self.leftDimView)
+            self.scrollView.addSubview(self.rightDimView)
+            self.scrollView.addSubview(self.topDimView)
+            self.scrollView.addSubview(self.bottomDimView)
+
+            self.dismissTapView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.dimNodeTap(_:))))
+
+            self.scrollNode.addSubnode(self.itemGroupsContainerNode)
+
+        }
+
         self.updateTheme()
         
         self.itemGroupsContainerNode.requestLayout = { [weak self] in
@@ -114,6 +138,12 @@ final class ActionSheetControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
     
     func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
+        if let presentation = self.presentation {
+            self.validLayout = layout
+            presentation.view.frame = CGRect(origin: .zero, size: layout.size)
+            presentation.update(layout: layout, theme: self.theme, allowInputInset: self.allowInputInset)
+            return
+        }
         var insets = layout.insets(options: [.statusBar])
         
         let sideInsets = actionSheetSideInsets(layout: layout)
@@ -149,6 +179,11 @@ final class ActionSheetControllerNode: ASDisplayNode, ASScrollViewDelegate {
     
     
     func animateIn(completion: @escaping () -> Void) {
+        if let presentation = self.presentation {
+            self.itemGroupsContainerNode.isUserInteractionEnabled = true
+            presentation.animateIn(completion: completion)
+            return
+        }
         let tempDimView = UIView()
         tempDimView.backgroundColor = self.theme.dimColor
         tempDimView.frame = self.bounds.offsetBy(dx: 0.0, dy: -self.bounds.size.height)
@@ -171,6 +206,12 @@ final class ActionSheetControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
     
     func animateOut(cancelled: Bool) {
+        guard !self.isClosing else { return }
+        self.isClosing = true
+        if let presentation = self.presentation {
+            presentation.animateOut { [weak self] in self?.dismiss(cancelled) }
+            return
+        }
         let tempDimView = UIView()
         tempDimView.backgroundColor = self.theme.dimColor
         tempDimView.frame = self.bounds.offsetBy(dx: 0.0, dy: -self.bounds.size.height)
@@ -233,6 +274,9 @@ final class ActionSheetControllerNode: ASDisplayNode, ASScrollViewDelegate {
     
     func setGroups(_ groups: [ActionSheetItemGroup]) {
         self.itemGroupsContainerNode.setGroups(groups)
+        if self.presentation != nil, let layout = self.validLayout {
+            self.containerLayoutUpdated(layout, transition: .immediate)
+        }
     }
     
     func updateItem(groupIndex: Int, itemIndex: Int, _ f: (ActionSheetItem) -> ActionSheetItem) {

@@ -50,6 +50,7 @@
 @property (nonatomic, copy) void (^editorClosed)(void);
 
 @property (nonatomic, copy) void (^selectionLimitExceeded)(void);
+@property (nonatomic, copy) void (^hostedSelectionChanged)(bool hasSelection);
 
 @property (nonatomic, assign) CGFloat remainingHeight;
 @property (nonatomic, assign) bool condensed;
@@ -63,5 +64,8 @@
 
 - (void)saveStartImage;
 - (UIView *)getItemSnapshot:(NSString *)uniqueId;
+- (void)useStandaloneTiles;
+/// Adds the host sheet's margin to the ends of the scrollable tile strip.
+- (void)updateTileSideInset:(CGFloat)inset;
 
 @end

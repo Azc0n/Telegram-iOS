@@ -95,11 +95,9 @@ private final class SheetContent: Component {
             
             let environment = environment[ViewControllerComponentContainer.Environment.self].value
                         
-            // iPhone Duo: one side's safe inset is the side strip; the right margin is its own and centered
-            // content is centered in the band between the insets. With equal insets these are the old values.
             let sideInset: CGFloat = 16.0 + environment.safeInsets.left
             let rightSideInset: CGFloat = 16.0 + environment.safeInsets.right
-            let bandCenterX: CGFloat = environment.safeInsets.left + (availableSize.width - environment.safeInsets.left - environment.safeInsets.right) / 2.0
+            let contentCenterX = availableSize.width * 0.5
             
             self.component = component
             self.state = state
@@ -195,7 +193,7 @@ private final class SheetContent: Component {
                 environment: {},
                 containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset, height: 100.0)
             )
-            let titleFrame = CGRect(origin: CGPoint(x: floorToScreenPixels(bandCenterX - titleSize.width * 0.5), y: floorToScreenPixels((72.0 - titleSize.height) * 0.5)), size: titleSize)
+            let titleFrame = CGRect(origin: CGPoint(x: floorToScreenPixels(contentCenterX - titleSize.width * 0.5), y: floorToScreenPixels((72.0 - titleSize.height) * 0.5)), size: titleSize)
             if let titleView = self.title.view {
                 if titleView.superview == nil {
                     self.addSubview(titleView)
@@ -241,6 +239,7 @@ private final class SheetContent: Component {
             
             levelFraction = max(0.0, levelFraction)
             
+            let progressSideInset = ResizableSheetComponent<EnvironmentType>.headerItemSideInset
             let levelInfoSize = self.levelInfo.update(
                 transition: isChangingPreview ? ComponentTransition.immediate.withUserData(ProfileLevelRatingBarComponent.TransitionHint(animate: true)) : .immediate,
                 component: AnyComponent(ProfileLevelRatingBarComponent(
@@ -254,13 +253,13 @@ private final class SheetContent: Component {
                     icon: .rating
                 )),
                 environment: {},
-                containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset, height: 110.0)
+                containerSize: CGSize(width: availableSize.width - progressSideInset * 2.0, height: 110.0)
             )
             if let levelInfoView = self.levelInfo.view {
                 if levelInfoView.superview == nil {
                     self.addSubview(levelInfoView)
                 }
-                levelInfoView.frame = CGRect(origin: CGPoint(x: floor(bandCenterX - levelInfoSize.width * 0.5), y: contentHeight - 6.0), size: levelInfoSize)
+                levelInfoView.frame = CGRect(origin: CGPoint(x: floor(contentCenterX - levelInfoSize.width * 0.5), y: contentHeight - 6.0), size: levelInfoSize)
             }
 
             contentHeight += 129.0
@@ -350,7 +349,7 @@ private final class SheetContent: Component {
                     environment: {},
                     containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset, height: 10000.0)
                 )
-                let secondaryDescriptionTextFrame = CGRect(origin: CGPoint(x: floor(bandCenterX - secondaryDescriptionTextSize.width * 0.5), y: contentHeight), size: secondaryDescriptionTextSize)
+                let secondaryDescriptionTextFrame = CGRect(origin: CGPoint(x: floor(contentCenterX - secondaryDescriptionTextSize.width * 0.5), y: contentHeight), size: secondaryDescriptionTextSize)
                 if let secondaryDescriptionTextView = secondaryDescriptionText.view {
                     if secondaryDescriptionTextView.superview == nil {
                         self.addSubview(secondaryDescriptionTextView)
@@ -398,7 +397,7 @@ private final class SheetContent: Component {
                 environment: {},
                 containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset, height: 10000.0)
             )
-            let descriptionTextFrame = CGRect(origin: CGPoint(x: floor(bandCenterX - descriptionTextSize.width * 0.5), y: contentHeight), size: descriptionTextSize)
+            let descriptionTextFrame = CGRect(origin: CGPoint(x: floor(contentCenterX - descriptionTextSize.width * 0.5), y: contentHeight), size: descriptionTextSize)
             if let descriptionTextView = self.descriptionText.view {
                 if descriptionTextView.superview == nil {
                     self.addSubview(descriptionTextView)
@@ -648,6 +647,9 @@ private final class ProfileLevelInfoSheetComponent: CombinedComponent {
 
 public final class ProfileLevelInfoScreen: ViewControllerComponentContainer {
     private let context: AccountContext
+    private var windowLayout: ContainerViewLayout?
+    private var systemBarHost: SheetSystemBarHost?
+    private var isAppearing = false
     
     public init(
         context: AccountContext,
@@ -685,7 +687,41 @@ public final class ProfileLevelInfoScreen: ViewControllerComponentContainer {
     required public init(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-        
+
+    override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
+        self.windowLayout = layout
+        if #available(iOS 27.1, *), self.isAppearing, layout.deviceMetrics == .iPhoneDuo {
+            if self.systemBarHost == nil {
+                let host = SheetSystemBarHost()
+                self.systemBarHost = host
+                host.insetsChanged = { [weak self] in
+                    guard let self, self.isAppearing, let layout = self.windowLayout else { return }
+                    self.containerLayoutUpdated(layout, transition: ContainedViewLayoutTransition.immediate)
+                }
+                self.view.addSubview(host)
+            }
+        } else if let host = self.systemBarHost {
+            self.systemBarHost = nil
+            host.removeFromSuperview()
+        }
+        super.containerLayoutUpdated(self.systemBarHost?.adjustedLayout(layout) ?? layout, transition: transition)
+    }
+
+    override public func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        self.isAppearing = true
+        if let layout = self.windowLayout {
+            self.containerLayoutUpdated(layout, transition: ContainedViewLayoutTransition.immediate)
+        }
+    }
+
+    override public func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        self.isAppearing = false
+        self.systemBarHost?.removeFromSuperview()
+        self.systemBarHost = nil
+    }
+
     public func dismissAnimated() {
         if let view = self.node.hostView.findTaggedView(tag: ResizableSheetComponent<ViewControllerComponentContainer.Environment>.View.Tag()) as? ResizableSheetComponent<ViewControllerComponentContainer.Environment>.View {
             view.dismissAnimated()

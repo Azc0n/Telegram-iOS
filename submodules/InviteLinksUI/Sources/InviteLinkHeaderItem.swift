@@ -181,7 +181,7 @@ class InviteLinkHeaderItemNode: ListViewItemNode {
                     var origin: CGFloat = topInset + 8.0
                     
                     let _ = titleApply()
-                    strongSelf.titleNode.frame = CGRect(origin: CGPoint(x: params.leftInset + floor((layout.size.width - params.leftInset - params.rightInset - titleLayout.size.width) / 2.0), y: origin), size: titleLayout.size)
+                    strongSelf.titleNode.frame = CGRect(origin: CGPoint(x: horizontallyCenteredOrigin(width: titleLayout.size.width, containerWidth: layout.size.width, minX: params.leftInset, maxX: layout.size.width - params.rightInset), y: origin), size: titleLayout.size)
                     if titleLayout.size.height > 0.0 {
                         origin += titleLayout.size.height + spacing
                     }
