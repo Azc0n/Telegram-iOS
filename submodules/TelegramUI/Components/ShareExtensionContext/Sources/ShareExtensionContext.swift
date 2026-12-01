@@ -1,3 +1,4 @@
+import AlertComponent
 import UIKit
 import AsyncDisplayKit
 import Display
@@ -198,6 +199,7 @@ public class ShareRootControllerImpl {
     }
     
     public func loadView() {
+        installGlassActionSheetPresentation()
         telegramUIDeclareEncodables()
     }
     

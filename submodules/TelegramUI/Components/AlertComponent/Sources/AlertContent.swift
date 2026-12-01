@@ -146,6 +146,14 @@ public final class AlertTextComponent: Component {
         }
     }
     
+    static func body(for item: ActionSheetTextItem, palette: PresentationThemeActionSheet) -> AlertTextComponent {
+        if item.parseMarkdown {
+            return AlertTextComponent(content: .plain(item.title))
+        }
+        return AlertTextComponent(content: .attributed(NSAttributedString(string: item.title, font: defaultTextFont,
+            textColor: palette.primaryTextColor, paragraphAlignment: .natural)))
+    }
+
     public enum Alignment: Equatable {
         case `default`
         case center
@@ -236,13 +244,13 @@ public final class AlertTextComponent: Component {
             let textColor: UIColor
             switch component.color {
             case .primary:
-                textColor = environment.theme.actionSheet.primaryTextColor
+                textColor = environment.actionSheet.primaryTextColor
             case .secondary:
-                textColor = environment.theme.actionSheet.primaryTextColor.withMultipliedAlpha(0.35)
+                textColor = environment.actionSheet.primaryTextColor.withMultipliedAlpha(0.35)
             case .destructive:
-                textColor = environment.theme.actionSheet.destructiveActionTextColor
+                textColor = environment.actionSheet.destructiveActionTextColor
             }
-            let linkColor = environment.theme.actionSheet.controlAccentColor
+            let linkColor = environment.actionSheet.controlAccentColor
             
             let textFont: UIFont
             let boldTextFont: UIFont

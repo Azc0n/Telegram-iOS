@@ -1531,6 +1531,7 @@ public class AttachmentController: ViewController, MinimizableController {
             }
         }
 
+        private var statusBarHost: SheetSystemBarHost?
         private var isUpdatingContainer = false
         private var switchingController = false
 
@@ -1556,6 +1557,10 @@ public class AttachmentController: ViewController, MinimizableController {
             }
 
             var layout = layout
+            let usesHorizontalSystemBars = layout.deviceMetrics == .iPhoneDuo && controller.style == .glass && controller.buttons.count > 1
+            if usesHorizontalSystemBars, let host = self.statusBarHost {
+                layout = host.adjustedLayout(layout)
+            }
             if layout.metrics.widthClass == .regular, self.currentControllers.last?.ignoresInputHeightInRegularLayout == true {
                 layout = layout.withUpdatedInputHeight(nil)
             }
@@ -1650,6 +1655,21 @@ public class AttachmentController: ViewController, MinimizableController {
                 hasPanel = false
             }
 
+            self.container.usesHorizontalSystemBars = usesHorizontalSystemBars
+            if usesHorizontalSystemBars {
+                if self.statusBarHost == nil {
+                    let host = SheetSystemBarHost()
+                    host.insetsChanged = { [weak self] in
+                        guard let self, let layout = self.validLayout, !self.isDismissing else { return }
+                        self.containerLayoutUpdated(layout, transition: .immediate)
+                    }
+                    self.statusBarHost = host
+                    self.container.clipNode.view.addSubview(host)
+                }
+            } else {
+                self.statusBarHost?.removeFromSuperview()
+                self.statusBarHost = nil
+            }
             let isEffecitvelyCollapsedUpdated = (self.selectionCount > 0) != (self.panel.isSelecting)
             let (panelHeight, panelOffset) = self.panel.update(layout: containerLayout, buttons: self.controller?.buttons ?? [], isSelecting: self.selectionCount > 0, selectionCount: self.selectionCount, elevateProgress: !hasPanel && !hasButton, hideButtons: !self.isPanelVisible && self.panel.hasMediaAccessoryPanel, transition: transition)
 

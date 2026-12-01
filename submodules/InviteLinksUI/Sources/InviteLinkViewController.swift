@@ -9,7 +9,11 @@ import Display
 import AccountContext
 import ItemListUI
 import ItemListPeerItem
-import SectionHeaderItem
+import ComponentFlow
+import ComponentDisplayAdapters
+import GlassBarButtonComponent
+import BundleIconComponent
+import MultilineTextComponent
 import TelegramStringFormatting
 import MergeLists
 import ContextUI
@@ -258,7 +262,7 @@ private enum InviteLinkViewEntry: Comparable, Identifiable {
     func item(account: Account, presentationData: PresentationData, interaction: InviteLinkViewInteraction) -> ListViewItem {
         switch self {
             case let .link(_, invite):
-                return ItemListPermanentInviteLinkItem(context: interaction.context, presentationData: ItemListPresentationData(presentationData), invite: invite, count: 0, peers: [], displayButton: !invite.isRevoked, separateButtons: true, displayImporters: false, buttonColor: nil, sectionId: 0, style: .plain, copyAction: {
+                return ItemListPermanentInviteLinkItem(context: interaction.context, presentationData: ItemListPresentationData(presentationData), systemStyle: .glass, invite: invite, count: 0, peers: [], displayButton: !invite.isRevoked, separateButtons: true, displayImporters: false, buttonColor: nil, sectionId: 0, style: .plain, copyAction: {
                     interaction.copyLink(invite)
                 }, shareAction: {
                     if invitationAvailability(invite).isZero {
@@ -272,33 +276,24 @@ private enum InviteLinkViewEntry: Comparable, Identifiable {
                 }, openCallAction: {
                 })
             case let .subscriptionHeader(_, title):
-                return SectionHeaderItem(presentationData: ItemListPresentationData(presentationData), title: title)
+                return ItemListSectionHeaderItem(presentationData: ItemListPresentationData(presentationData), text: title, sectionId: 0)
             case let .subscriptionPricing(_, title, subtitle):
                 let attributedTitle = NSMutableAttributedString(string: title, font: Font.semibold(presentationData.listsFontSize.itemListBaseFontSize), textColor: presentationData.theme.list.itemPrimaryTextColor)
                 if let range = attributedTitle.string.range(of: "⭐️") {
                     attributedTitle.addAttribute(ChatTextInputAttributes.customEmoji, value: ChatTextInputTextCustomEmojiAttribute(interactivelySelectedFromPackId: nil, fileId: 0, file: nil, custom: .stars(tinted: false)), range: NSRange(range, in: attributedTitle.string))
                     attributedTitle.addAttribute(.baselineOffset, value: -1.0, range: NSRange(range, in: attributedTitle.string))
                 }
-                return ItemListDisclosureItem(presentationData: ItemListPresentationData(presentationData), icon: subscriptionLinkIcon, context: interaction.context, title: "", attributedTitle: attributedTitle, enabled: false, label: subtitle, labelStyle: .detailText, sectionId: 0, style: .plain, disclosureStyle: .none, noInsets: true, action: nil, clearHighlightAutomatically: true, tag: nil, shimmeringIndex: nil)
+                return ItemListDisclosureItem(presentationData: ItemListPresentationData(presentationData), systemStyle: .glass, icon: subscriptionLinkIcon, context: interaction.context, title: "", attributedTitle: attributedTitle, enabled: false, label: subtitle, labelStyle: .detailText, sectionId: 0, style: .plain, disclosureStyle: .none, noInsets: true, action: nil, clearHighlightAutomatically: true, tag: nil, shimmeringIndex: nil)
             case let .creatorHeader(_, title):
-                return SectionHeaderItem(presentationData: ItemListPresentationData(presentationData), title: title)
+                return ItemListSectionHeaderItem(presentationData: ItemListPresentationData(presentationData), text: title, sectionId: 0)
             case let .creator(_, dateTimeFormat, peer, date):
                 let dateString = stringForFullDate(timestamp: date, strings: presentationData.strings, dateTimeFormat: dateTimeFormat)
-                return ItemListPeerItem(presentationData: ItemListPresentationData(presentationData), dateTimeFormat: dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, context: interaction.context, peer: peer, height: .peerList, nameStyle: .distinctBold, presence: nil, text: .text(dateString, .secondary), label: .none, editing: ItemListPeerItemEditing(editable: false, editing: false, revealed: false), revealOptions: nil, switchValue: nil, enabled: true, selectable: peer.id != account.peerId, sectionId: 0, action: {
+                return ItemListPeerItem(presentationData: ItemListPresentationData(presentationData), systemStyle: .glass, dateTimeFormat: dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, context: interaction.context, peer: peer, height: .peerList, nameStyle: .distinctBold, presence: nil, text: .text(dateString, .secondary), label: .none, editing: ItemListPeerItemEditing(editable: false, editing: false, revealed: false), revealOptions: nil, switchValue: nil, enabled: true, selectable: peer.id != account.peerId, sectionId: 0, action: {
                     interaction.openPeer(peer.id)
-                }, setPeerIdWithRevealedOptions: { _, _ in }, removePeer: { _ in }, hasTopStripe: false, noInsets: true, style: .plain, tag: nil)
+                }, setPeerIdWithRevealedOptions: { _, _ in }, removePeer: { _ in }, hasTopStripe: false, noInsets: true, noCorners: true, style: .plain, tag: nil)
             case let .importerHeader(_, title, subtitle, expired), let .requestHeader(_, title, subtitle, expired):
-                let additionalText: SectionHeaderAdditionalText
-                if !subtitle.isEmpty {
-                    if expired {
-                        additionalText = .destructive(subtitle)
-                    } else {
-                        additionalText = .generic(subtitle)
-                    }
-                } else {
-                    additionalText = .none
-                }
-                return SectionHeaderItem(presentationData: ItemListPresentationData(presentationData), title: title, additionalText: additionalText)
+                let additionalText = subtitle.isEmpty ? nil : ItemListSectionHeaderAccessoryText(value: subtitle, color: expired ? .destructive : .generic)
+                return ItemListSectionHeaderItem(presentationData: ItemListPresentationData(presentationData), text: title, accessoryText: additionalText, sectionId: 0)
             case let .importer(_, _, dateTimeFormat, peer, date, joinedViaFolderLink, loading, importer, pricing):
                 let dateString: String
                 if joinedViaFolderLink {
@@ -321,18 +316,18 @@ private enum InviteLinkViewEntry: Comparable, Identifiable {
                 } else {
                     label = .none
                 }
-                return ItemListPeerItem(presentationData: ItemListPresentationData(presentationData), dateTimeFormat: dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, context: interaction.context, peer: peer, height: .peerList, nameStyle: .distinctBold, presence: nil, text: .text(dateString, .secondary), label: label, editing: ItemListPeerItemEditing(editable: false, editing: false, revealed: false), revealOptions: nil, switchValue: nil, enabled: true, selectable: peer.id != account.peerId, sectionId: 0, action: {
+                return ItemListPeerItem(presentationData: ItemListPresentationData(presentationData), systemStyle: .glass, dateTimeFormat: dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, context: interaction.context, peer: peer, height: .peerList, nameStyle: .distinctBold, presence: nil, text: .text(dateString, .secondary), label: label, editing: ItemListPeerItemEditing(editable: false, editing: false, revealed: false), revealOptions: nil, switchValue: nil, enabled: true, selectable: peer.id != account.peerId, sectionId: 0, action: {
                     if let importer, let pricing {
                         interaction.openSubscription(pricing, importer)
                     } else {
                         interaction.openPeer(peer.id)
                     }
-                }, setPeerIdWithRevealedOptions: { _, _ in }, removePeer: { _ in }, hasTopStripe: false, noInsets: true, style: .plain, tag: nil, shimmering: loading ? ItemListPeerItemShimmering(alternationIndex: 0) : nil)
+                }, setPeerIdWithRevealedOptions: { _, _ in }, removePeer: { _ in }, hasTopStripe: false, noInsets: true, noCorners: true, style: .plain, tag: nil, shimmering: loading ? ItemListPeerItemShimmering(alternationIndex: 0) : nil)
             case let .request(_, _, dateTimeFormat, peer, date, loading):
                 let dateString = stringForFullDate(timestamp: date, strings: presentationData.strings, dateTimeFormat: dateTimeFormat)
-                return ItemListPeerItem(presentationData: ItemListPresentationData(presentationData), dateTimeFormat: dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, context: interaction.context, peer: peer, height: .peerList, nameStyle: .distinctBold, presence: nil, text: .text(dateString, .secondary), label: .none, editing: ItemListPeerItemEditing(editable: false, editing: false, revealed: false), revealOptions: nil, switchValue: nil, enabled: true, selectable: peer.id != account.peerId, sectionId: 0, action: {
+                return ItemListPeerItem(presentationData: ItemListPresentationData(presentationData), systemStyle: .glass, dateTimeFormat: dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, context: interaction.context, peer: peer, height: .peerList, nameStyle: .distinctBold, presence: nil, text: .text(dateString, .secondary), label: .none, editing: ItemListPeerItemEditing(editable: false, editing: false, revealed: false), revealOptions: nil, switchValue: nil, enabled: true, selectable: peer.id != account.peerId, sectionId: 0, action: {
                     interaction.openPeer(peer.id)
-                }, setPeerIdWithRevealedOptions: { _, _ in }, removePeer: { _ in }, hasTopStripe: false, noInsets: true, style: .plain, tag: nil, shimmering: loading ? ItemListPeerItemShimmering(alternationIndex: 0) : nil)
+                }, setPeerIdWithRevealedOptions: { _, _ in }, removePeer: { _ in }, hasTopStripe: false, noInsets: true, noCorners: true, style: .plain, tag: nil, shimmering: loading ? ItemListPeerItemShimmering(alternationIndex: 0) : nil)
         }
     }
 }
@@ -347,7 +342,7 @@ private func preparedTransition(from fromEntries: [InviteLinkViewEntry], to toEn
     return InviteLinkViewTransaction(deletions: deletions, insertions: insertions, updates: updates, isLoading: isLoading, animated: animated, crossfade: crossfade)
 }
 
-private let titleFont = Font.bold(17.0)
+private let titleFont = Font.semibold(17.0)
 private let subtitleFont = Font.with(size: 13, design: .regular, weight: .regular, traits: .monospacedNumbers)
 
 func textForTimeout(value: Int32) -> String {
@@ -371,7 +366,9 @@ public final class InviteLinkViewController: ViewController {
         return self.displayNode as! Node
     }
     
-    private var animatedIn = false
+    private var windowLayout: ContainerViewLayout?
+    private var systemBarHost: SheetSystemBarHost?
+    private var isAppearing = false
     
     private let context: AccountContext
     private let peerId: EnginePeer.Id
@@ -431,6 +428,21 @@ public final class InviteLinkViewController: ViewController {
     
     private var didAppearOnce: Bool = false
     private var isDismissed: Bool = false
+    public override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        self.isAppearing = true
+        if let layout = self.windowLayout {
+            self.containerLayoutUpdated(layout, transition: .immediate)
+        }
+    }
+
+    public override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        self.isAppearing = false
+        self.systemBarHost?.removeFromSuperview()
+        self.systemBarHost = nil
+    }
+
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         
@@ -472,7 +484,22 @@ public final class InviteLinkViewController: ViewController {
     override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
         super.containerLayoutUpdated(layout, transition: transition)
         
-        self.controllerNode.containerLayoutUpdated(layout, transition: transition)
+        self.windowLayout = layout
+        if #available(iOS 27.1, *), layout.deviceMetrics == .iPhoneDuo, self.isAppearing {
+            if self.systemBarHost == nil {
+                let host = SheetSystemBarHost()
+                self.systemBarHost = host
+                host.insetsChanged = { [weak self] in
+                    guard let self, self.isAppearing, let layout = self.windowLayout else { return }
+                    self.containerLayoutUpdated(layout, transition: .immediate)
+                }
+                self.view.addSubview(host)
+            }
+        } else if let host = self.systemBarHost {
+            self.systemBarHost = nil
+            host.removeFromSuperview()
+        }
+        self.controllerNode.containerLayoutUpdated(self.systemBarHost?.adjustedLayout(layout) ?? layout, transition: transition)
     }
 
     class Node: ViewControllerTracingNode, ASGestureRecognizerDelegate {
@@ -495,13 +522,12 @@ public final class InviteLinkViewController: ViewController {
         private let dimNode: ASDisplayNode
         private let contentNode: ASDisplayNode
         private let headerNode: ASDisplayNode
-        private let headerBackgroundNode: ASDisplayNode
         private let titleNode: ImmediateTextNode
         private let subtitleNode: ImmediateTextNode
-        private let editButton: HighlightableButtonNode
-        private let doneButton: HighlightableButtonNode
-        private let historyBackgroundNode: ASDisplayNode
-        private let historyBackgroundContentNode: ASDisplayNode
+        private let editButton = ComponentView<Empty>()
+        private let closeButton = ComponentView<Empty>()
+        private let headerHeight: CGFloat = 76.0
+        private let sheetBackgroundNode: ASDisplayNode
         private var floatingHeaderOffset: CGFloat?
         private let listNode: ListView
         
@@ -529,16 +555,15 @@ public final class InviteLinkViewController: ViewController {
             }
             
             self.dimNode = ASDisplayNode()
-            self.dimNode.backgroundColor = UIColor(white: 0.0, alpha: 0.5)
+            self.dimNode.backgroundColor = UIColor(white: 0.0, alpha: 0.4)
             
             self.contentNode = ASDisplayNode()
+            self.contentNode.clipsToBounds = true
+            self.contentNode.layer.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+            self.contentNode.layer.cornerCurve = .continuous
             
             self.headerNode = ASDisplayNode()
             self.headerNode.clipsToBounds = true
-            
-            self.headerBackgroundNode = ASDisplayNode()
-            self.headerBackgroundNode.backgroundColor = self.presentationData.theme.actionSheet.opaqueItemBackgroundColor
-            self.headerBackgroundNode.cornerRadius = 16.0
             
             self.titleNode = ImmediateTextNode()
             self.titleNode.maximumNumberOfLines = 1
@@ -548,23 +573,11 @@ public final class InviteLinkViewController: ViewController {
             self.subtitleNode.maximumNumberOfLines = 1
             self.subtitleNode.textAlignment = .center
             
-            let accentColor = presentationData.theme.actionSheet.controlAccentColor
-            
-            self.editButton = HighlightableButtonNode()
-            self.editButton.setTitle(self.presentationData.strings.Common_Edit, with: Font.regular(17.0), with: accentColor, for: .normal)
-            
-            self.doneButton = HighlightableButtonNode()
-            self.doneButton.setTitle(self.presentationData.strings.Common_Done, with: Font.bold(17.0), with: accentColor, for: .normal)
-            
-            self.historyBackgroundNode = ASDisplayNode()
-            self.historyBackgroundNode.isLayerBacked = true
-            
-            self.historyBackgroundContentNode = ASDisplayNode()
-            self.historyBackgroundContentNode.isLayerBacked = true
-            self.historyBackgroundContentNode.backgroundColor = self.presentationData.theme.list.plainBackgroundColor
-            
-            self.historyBackgroundNode.addSubnode(self.historyBackgroundContentNode)
-            
+            self.sheetBackgroundNode = ASDisplayNode()
+            self.sheetBackgroundNode.isLayerBacked = true
+            self.sheetBackgroundNode.backgroundColor = self.presentationData.theme.list.modalPlainBackgroundColor
+            applyResizableSheetTopCorners(to: self.sheetBackgroundNode.layer)
+
             self.listNode = ListViewImpl()
             self.listNode.verticalScrollIndicatorColor = UIColor(white: 0.0, alpha: 0.3)
             self.listNode.verticalScrollIndicatorFollowsOverscroll = true
@@ -965,22 +978,14 @@ public final class InviteLinkViewController: ViewController {
             
             self.addSubnode(self.dimNode)
             self.addSubnode(self.contentNode)
-            self.contentNode.addSubnode(self.historyBackgroundNode)
+            self.contentNode.addSubnode(self.sheetBackgroundNode)
             self.contentNode.addSubnode(self.listNode)
             self.contentNode.addSubnode(self.headerNode)
             
-            self.headerNode.addSubnode(self.headerBackgroundNode)
             self.headerNode.addSubnode(self.titleNode)
             self.headerNode.addSubnode(self.subtitleNode)
-            self.headerNode.addSubnode(self.editButton)
-            self.headerNode.addSubnode(self.doneButton)
-            
-            self.editButton.addTarget(self, action: #selector(self.editButtonPressed), forControlEvents: .touchUpInside)
-            self.doneButton.addTarget(self, action: #selector(self.doneButtonPressed), forControlEvents: .touchUpInside)
-                        
-            if invite.isPermanent || invite.isRevoked {
-                self.editButton.isHidden = true
-            }
+            self.titleNode.isAccessibilityElement = true
+            self.titleNode.accessibilityTraits = [.header, .staticText]
         }
         
         deinit {
@@ -1036,22 +1041,14 @@ public final class InviteLinkViewController: ViewController {
             }
         }
         
-        @objc private func doneButtonPressed() {
-            self.controller?.dismiss()
-        }
-        
         func updatePresentationData(_ presentationData: PresentationData) {
             self.presentationData = presentationData
             self.presentationDataPromise.set(.single(presentationData))
             
-            self.historyBackgroundContentNode.backgroundColor = self.presentationData.theme.actionSheet.opaqueItemBackgroundColor
-            self.headerBackgroundNode.backgroundColor = self.presentationData.theme.actionSheet.opaqueItemBackgroundColor
-            self.titleNode.attributedText = NSAttributedString(string: self.titleNode.attributedText?.string ?? "", font: titleFont, textColor: self.presentationData.theme.actionSheet.primaryTextColor)
-            self.subtitleNode.attributedText = NSAttributedString(string: self.subtitleNode.attributedText?.string ?? "", font: subtitleFont, textColor: self.presentationData.theme.list.itemSecondaryTextColor)
-            
-            let accentColor = self.presentationData.theme.actionSheet.controlAccentColor
-            self.editButton.setTitle(self.presentationData.strings.Common_Edit, with: Font.regular(17.0), with: accentColor, for: .normal)
-            self.doneButton.setTitle(self.presentationData.strings.Common_Done, with: Font.bold(17.0), with: accentColor, for: .normal)
+            self.sheetBackgroundNode.backgroundColor = presentationData.theme.list.modalPlainBackgroundColor
+            if let layout = self.validLayout {
+                self.containerLayoutUpdated(layout, transition: .immediate)
+            }
         }
         
         private func enqueueTransition(_ transition: InviteLinkViewTransaction) {
@@ -1110,21 +1107,33 @@ public final class InviteLinkViewController: ViewController {
             self.dimNode.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.2, removeOnCompletion: false)
         }
         
-        func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
-            self.validLayout = layout
-            
-            transition.updateFrame(node: self.dimNode, frame: CGRect(origin: CGPoint(), size: layout.size))
-            transition.updateFrame(node: self.contentNode, frame: CGRect(origin: CGPoint(), size: layout.size))
-            
+        func containerLayoutUpdated(_ windowLayout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
+            self.validLayout = windowLayout
+            transition.updateFrame(node: self.dimNode, frame: CGRect(origin: .zero, size: windowLayout.size))
+
+            let placement = resizableSheetHorizontalPlacement(containerSize: windowLayout.size, safeInsets: windowLayout.safeInsets, maxWidth: windowLayout.metrics.widthClass == .regular ? 414.0 : nil)
+            var layout = windowLayout
+            layout.size.width = placement.width
+            layout.safeInsets.left = placement.contentSideInsets.left
+            layout.safeInsets.right = placement.contentSideInsets.right
+            transition.updatePosition(node: self.contentNode, position: CGPoint(x: placement.minX + placement.width * 0.5, y: layout.size.height * 0.5))
+            transition.updateBounds(node: self.contentNode, bounds: CGRect(origin: self.contentNode.bounds.origin, size: layout.size))
+
+            let bottomRadius = max(22.0, layout.deviceMetrics.screenCornerRadius)
+            self.contentNode.cornerRadius = bottomRadius
+            if CALayer.cornerRadiiSupported {
+                let radii = windowLayout.screenCornerRadii.sheetBottomCornerRadii(inset: 0.0)
+                self.contentNode.layer.setCornerRadii(CornerRadii(topLeft: 0.0, topRight: 0.0, bottomLeft: radii?.left ?? bottomRadius, bottomRight: radii?.right ?? bottomRadius))
+            }
+
             var insets = UIEdgeInsets()
             insets.left = layout.safeInsets.left
             insets.right = layout.safeInsets.right
             insets.bottom = layout.intrinsicInsets.bottom
                     
-            let headerHeight: CGFloat = 54.0
             let visibleItemsHeight: CGFloat = 147.0 + floor(52.0 * 3.5)
         
-            let layoutTopInset: CGFloat = max(layout.statusBarHeight ?? 0.0, layout.safeInsets.top)
+            let layoutTopInset = max(layout.statusBarHeight ?? 0.0, layout.safeInsets.top) + 10.0
             
             let listTopInset = layoutTopInset + headerHeight
             let listNodeSize = CGSize(width: layout.size.width, height: layout.size.height - listTopInset)
@@ -1136,8 +1145,6 @@ public final class InviteLinkViewController: ViewController {
             self.listNode.transaction(deleteIndices: [], insertIndicesAndItems: [], updateIndicesAndItems: [], options: [.Synchronous, .LowLatency], scrollToItem: nil, updateSizeAndInsets: updateSizeAndInsets, stationaryItemRange: nil, updateOpaqueState: nil, completion: { _ in })
             
             transition.updateFrame(node: self.listNode, frame: CGRect(origin: CGPoint(x: 0.0, y: listTopInset), size: listNodeSize))
-            
-            transition.updateFrame(node: self.headerBackgroundNode, frame: CGRect(x: 0.0, y: 0.0, width: layout.size.width, height: 68.0))
             
             var titleText = self.presentationData.strings.InviteLink_InviteLink
             var subtitleText = ""
@@ -1181,36 +1188,61 @@ public final class InviteLinkViewController: ViewController {
                 }
             }
             
-            self.titleNode.attributedText = NSAttributedString(string: titleText, font: Font.bold(17.0), textColor: self.presentationData.theme.actionSheet.primaryTextColor)
+            let theme = self.presentationData.theme
+            let strings = self.presentationData.strings
+            self.titleNode.attributedText = NSAttributedString(string: titleText, font: titleFont, textColor: theme.list.itemPrimaryTextColor)
             self.subtitleNode.attributedText = NSAttributedString(string: subtitleText, font: subtitleFont, textColor: subtitleColor)
-                                                
-            let editSize = self.editButton.measure(CGSize(width: layout.size.width, height: headerHeight))
-            let editFrame = CGRect(origin: CGPoint(x: 16.0 + layout.safeInsets.left, y: 18.0), size: editSize)
-            transition.updateFrame(node: self.editButton, frame: editFrame)
-            
-            let doneSize = self.doneButton.measure(CGSize(width: layout.size.width, height: headerHeight))
-            let doneFrame = CGRect(origin: CGPoint(x: layout.size.width - doneSize.width - 16.0 - layout.safeInsets.right, y: 18.0), size: doneSize)
-            transition.updateFrame(node: self.doneButton, frame: doneFrame)
-            
-            // Beside iPhone Duo's side strip (the side insets differ, which moves Done in) the title stays between the two
-            // buttons, centred on the screen while it fits; elsewhere it keeps its screen-centred layout.
-            let titleMinX = editFrame.maxX + 8.0
-            let titleMaxX = doneFrame.minX - 8.0
-            let titleIsBetweenButtons = layout.safeInsets.left != layout.safeInsets.right
-            let titleConstrainedWidth: CGFloat = titleIsBetweenButtons ? max(1.0, titleMaxX - titleMinX) : layout.size.width - editSize.width - doneSize.width - 20.0
-            func titleOriginX(width: CGFloat) -> CGFloat {
-                if titleIsBetweenButtons {
-                    return horizontallyCenteredOrigin(width: width, containerWidth: layout.size.width, minX: titleMinX, maxX: titleMaxX)
-                }
-                return floor((layout.size.width - width) / 2.0)
+            self.titleNode.accessibilityLabel = titleText
+            self.titleNode.accessibilityValue = subtitleText.isEmpty ? nil : subtitleText
+
+            let controlSize = CGSize(width: 44.0, height: 44.0)
+            let componentTransition = ComponentTransition(transition)
+            let _ = self.closeButton.update(transition: componentTransition, component: AnyComponent(GlassBarButtonComponent(
+                size: controlSize, backgroundColor: nil, isDark: theme.overallDarkAppearance, state: .glass,
+                component: AnyComponentWithIdentity(id: "close", component: AnyComponent(BundleIconComponent(name: "Navigation/Close", tintColor: theme.list.itemPrimaryTextColor))),
+                action: { [weak self] _ in self?.controller?.dismiss() },
+                accessibility: ComponentAccessibility(label: strings.Common_Close)
+            )), environment: {}, containerSize: controlSize)
+            let closeFrame = CGRect(origin: CGPoint(x: 16.0 + layout.safeInsets.left, y: 16.0), size: controlSize)
+            if let view = self.closeButton.view {
+                if view.superview == nil { self.headerNode.view.addSubview(view) }
+                transition.updateFrame(view: view, frame: closeFrame)
             }
-            let subtitleSize = self.subtitleNode.updateLayout(CGSize(width: titleConstrainedWidth, height: headerHeight))
-            let subtitleFrame = CGRect(origin: CGPoint(x: titleOriginX(width: subtitleSize.width), y: 30.0 - UIScreenPixel), size: subtitleSize)
-            transition.updateFrame(node: self.subtitleNode, frame: subtitleFrame)
-            
-            let titleSize = self.titleNode.updateLayout(CGSize(width: titleConstrainedWidth, height: headerHeight))
-            let titleFrame = CGRect(origin: CGPoint(x: titleOriginX(width: titleSize.width), y: subtitleSize.height.isZero ? 18.0 : 10.0 + UIScreenPixel), size: titleSize)
-            transition.updateFrame(node: self.titleNode, frame: titleFrame)
+
+            var trailingEdge = layout.size.width - layout.safeInsets.right - 16.0
+            if !self.invite.isPermanent && !self.invite.isRevoked {
+                let editSize = self.editButton.update(transition: componentTransition, component: AnyComponent(GlassBarButtonComponent(
+                    size: nil, backgroundColor: nil, isDark: theme.overallDarkAppearance, state: .glass,
+                    component: AnyComponentWithIdentity(id: "edit", component: AnyComponent(Text(text: strings.Common_Edit, font: Font.regular(17.0), color: theme.list.itemPrimaryTextColor))),
+                    action: { [weak self] _ in self?.editButtonPressed() },
+                    accessibility: ComponentAccessibility(label: strings.Common_Edit)
+                )), environment: {}, containerSize: CGSize(width: layout.size.width * 0.4, height: controlSize.height))
+                trailingEdge -= editSize.width
+                if let view = self.editButton.view {
+                    if view.superview == nil { self.headerNode.view.addSubview(view) }
+                    transition.updateFrame(view: view, frame: CGRect(origin: CGPoint(x: trailingEdge, y: 16.0), size: editSize))
+                }
+            } else {
+                self.editButton.view?.removeFromSuperview()
+            }
+
+            let titleMinX = closeFrame.maxX + 8.0
+            let titleMaxX = trailingEdge - 8.0
+            let titleConstraint = CGSize(width: max(1.0, titleMaxX - titleMinX), height: self.headerHeight)
+            let titleSize = self.titleNode.updateLayout(titleConstraint)
+            let subtitleSize = subtitleText.isEmpty ? .zero : self.subtitleNode.updateLayout(titleConstraint)
+            let titleY = floorToScreenPixels((self.headerHeight - titleSize.height - subtitleSize.height) * 0.5)
+            let titleX = horizontallyCenteredOrigin(width: titleSize.width, containerWidth: layout.size.width, minX: titleMinX, maxX: titleMaxX)
+            let subtitleX = horizontallyCenteredOrigin(width: subtitleSize.width, containerWidth: layout.size.width, minX: titleMinX, maxX: titleMaxX)
+            transition.updateFrame(node: self.titleNode, frame: CGRect(origin: CGPoint(x: titleX, y: titleY), size: titleSize))
+            transition.updateFrame(node: self.subtitleNode, frame: CGRect(origin: CGPoint(x: subtitleX, y: titleY + titleSize.height), size: subtitleSize))
+
+            if let offset = self.floatingHeaderOffset {
+                self.updateFloatingHeaderOffset(offset: offset, transition: transition)
+            }
+            while !self.enqueuedTransitions.isEmpty {
+                self.dequeueTransition()
+            }
         }
         
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -1222,7 +1254,7 @@ public final class InviteLinkViewController: ViewController {
             if !self.bounds.contains(point) {
                 return nil
             }
-            if point.y < self.headerNode.frame.minY {
+            if !self.contentNode.frame.contains(point) || point.y < self.headerNode.view.convert(self.headerNode.bounds, to: self.view).minY {
                 return self.dimNode.view
             }
             return result
@@ -1310,16 +1342,20 @@ public final class InviteLinkViewController: ViewController {
             
             self.floatingHeaderOffset = offset
             
-            let layoutTopInset: CGFloat = max(validLayout.statusBarHeight ?? 0.0, validLayout.safeInsets.top)
+            let layoutTopInset = max(validLayout.statusBarHeight ?? 0.0, validLayout.safeInsets.top) + 10.0
             
-            let controlsHeight: CGFloat = 44.0
-            
-            let listTopInset = layoutTopInset + controlsHeight
-            
-            let rawControlsOffset = offset + listTopInset - controlsHeight
-            let controlsOffset = max(layoutTopInset, rawControlsOffset)
-            let controlsFrame = CGRect(origin: CGPoint(x: 0.0, y: controlsOffset), size: CGSize(width: validLayout.size.width, height: controlsHeight))
-            
+            let panelSize = self.contentNode.bounds.size
+            guard panelSize.width > 0 else { return }
+            // The compact share sheet grows from a 6 pt inset to full width as its list expands.
+            let expansion = min(1.0, max(0.0, (self.listNode.insets.top - offset) / 100.0))
+            let inset: CGFloat = validLayout.metrics.isTablet ? 0.0 : 6.0 * (1.0 - expansion)
+            let scale = (panelSize.width - 2.0 * inset) / panelSize.width
+            let translation = (panelSize.height - panelSize.height * scale) * 0.5 - inset
+            transition.updateTransform(node: self.contentNode, transform: CGAffineTransform(translationX: 0.0, y: translation).scaledBy(x: scale, y: scale))
+
+            let controlsOffset = layoutTopInset + max(0.0, offset)
+            let controlsFrame = CGRect(x: 0.0, y: controlsOffset, width: panelSize.width, height: self.headerHeight)
+
             let previousFrame = self.headerNode.frame
             
             if !controlsFrame.equalTo(previousFrame) {
@@ -1332,17 +1368,16 @@ public final class InviteLinkViewController: ViewController {
             
 //            transition.updateAlpha(node: self.headerNode.separatorNode, alpha: isOverscrolling ? 1.0 : 0.0)
             
-            let backgroundFrame = CGRect(origin: CGPoint(x: 0.0, y: controlsFrame.maxY), size: CGSize(width: validLayout.size.width, height: validLayout.size.height))
+            let backgroundFrame = CGRect(origin: controlsFrame.origin, size: panelSize)
             
-            let previousBackgroundFrame = self.historyBackgroundNode.frame
+            let previousBackgroundFrame = self.sheetBackgroundNode.frame
             
             if !backgroundFrame.equalTo(previousBackgroundFrame) {
-                self.historyBackgroundNode.frame = backgroundFrame
-                self.historyBackgroundContentNode.frame = CGRect(origin: CGPoint(), size: backgroundFrame.size)
+                self.sheetBackgroundNode.frame = backgroundFrame
                 
                 let positionDelta = CGPoint(x: backgroundFrame.minX - previousBackgroundFrame.minX, y: backgroundFrame.minY - previousBackgroundFrame.minY)
                 
-                transition.animateOffsetAdditive(node: self.historyBackgroundNode, offset: positionDelta.y)
+                transition.animateOffsetAdditive(node: self.sheetBackgroundNode, offset: positionDelta.y)
             }
         }
     }

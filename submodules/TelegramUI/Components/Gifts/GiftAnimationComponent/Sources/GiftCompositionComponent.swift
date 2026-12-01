@@ -16,6 +16,14 @@ import EmojiStatusComponent
 import UIKitRuntimeUtils
 
 public final class GiftCompositionComponent: Component {
+    public static func nextPreviewIndex(after current: Int, count: Int) -> Int {
+        guard count > 0 else { return current }
+        guard count > 1 else { return 0 }
+        guard (0 ..< count).contains(current) else { return Int.random(in: 0 ..< count) }
+        let index = Int.random(in: 0 ..< (count - 1))
+        return index < current ? index : index + 1
+    }
+
     public class ExternalState {
         public fileprivate(set) var previewPatternColor: UIColor?
         public fileprivate(set) var backgroundColor: UIColor?
@@ -125,8 +133,8 @@ public final class GiftCompositionComponent: Component {
         private var previewPatterns: [StarGift.UniqueGift.Attribute] = []
         
         private var previewModelIndex: Int32 = 0
-        private var previewBackdropIndex: Int32 = 0
-        private var previewPatternIndex: Int32 = 0
+        private var previewBackdropIndex: Int = 0
+        private var previewPatternIndex: Int = 0
         private var animatePreviewTransition = false
         private var animateBackdropSwipe = false
         
@@ -492,12 +500,7 @@ public final class GiftCompositionComponent: Component {
                 if !component.revealedAttributes.contains(.pattern), self.lastPatternChangeTime == nil || now - (self.lastPatternChangeTime ?? now) >= self.currentInterval * 6.0 {
                     self.lastPatternChangeTime = now
                     
-                    let previousPatternIndex = self.previewPatternIndex
-                    var randomPatternIndex = previousPatternIndex
-                    while randomPatternIndex == previousPatternIndex && !self.previewPatterns.isEmpty {
-                        randomPatternIndex = Int32.random(in: 0 ..< Int32(self.previewPatterns.count))
-                    }
-                    if !self.previewPatterns.isEmpty { self.previewPatternIndex = randomPatternIndex }
+                    self.previewPatternIndex = GiftCompositionComponent.nextPreviewIndex(after: self.previewPatternIndex, count: self.previewPatterns.count)
 
                     self.animatePreviewTransition = true
                     updateNeeded = true
@@ -505,12 +508,7 @@ public final class GiftCompositionComponent: Component {
                 if !component.revealedAttributes.contains(.backdrop), self.lastBackdropChangeTime == nil || now - (self.lastBackdropChangeTime ?? now) >= self.currentInterval * 3.55 {
                     self.lastBackdropChangeTime = now
                     
-                    let previousBackdropIndex = self.previewBackdropIndex
-                    var randomBackdropIndex = previousBackdropIndex
-                    while randomBackdropIndex == previousBackdropIndex && !self.previewBackdrops.isEmpty {
-                        randomBackdropIndex = Int32.random(in: 0 ..< Int32(self.previewBackdrops.count))
-                    }
-                    if !self.previewBackdrops.isEmpty { self.previewBackdropIndex = randomBackdropIndex }
+                    self.previewBackdropIndex = GiftCompositionComponent.nextPreviewIndex(after: self.previewBackdropIndex, count: self.previewBackdrops.count)
 
                     self.animateBackdropSwipe = true
                     updateNeeded = true
@@ -672,11 +670,11 @@ public final class GiftCompositionComponent: Component {
                         self.previewBackdropIndex = -1
                         self.animateBackdropSwipe = true
                     }
-                    if self.previewPatternIndex != -1, case let .pattern(_, file, _) = self.previewPatterns[Int(self.previewPatternIndex)] {
+                    if self.previewPatterns.indices.contains(self.previewPatternIndex), case let .pattern(_, file, _) = self.previewPatterns[self.previewPatternIndex] {
                         patternFile = file
                         files[file.fileId.id] = file
                     }
-                    if self.previewBackdropIndex != -1, case let .backdrop(_, _, innerColorValue, outerColorValue, patternColorValue, _, _) = self.previewBackdrops[Int(self.previewBackdropIndex)] {
+                    if self.previewBackdrops.indices.contains(self.previewBackdropIndex), case let .backdrop(_, _, innerColorValue, outerColorValue, patternColorValue, _, _) = self.previewBackdrops[self.previewBackdropIndex] {
                         backgroundColor = UIColor(rgb: UInt32(bitPattern: outerColorValue))
                         secondBackgroundColor = UIColor(rgb: UInt32(bitPattern: innerColorValue))
                         patternColor = UIColor(rgb: UInt32(bitPattern: patternColorValue))
@@ -732,16 +730,16 @@ public final class GiftCompositionComponent: Component {
                         animationFile = file
                         component.externalState?.previewModel = self.previewModels[Int(self.previewModelIndex)]
                     }
-                    if !self.previewPatterns.isEmpty, case let .pattern(_, file, _) = self.previewPatterns[Int(self.previewPatternIndex)] {
+                    if !self.previewPatterns.isEmpty, case let .pattern(_, file, _) = self.previewPatterns[self.previewPatternIndex] {
                         patternFile = file
                         files[file.fileId.id] = file
-                        component.externalState?.previewSymbol = self.previewPatterns[Int(self.previewPatternIndex)]
+                        component.externalState?.previewSymbol = self.previewPatterns[self.previewPatternIndex]
                     }
-                    if !self.previewBackdrops.isEmpty, case let .backdrop(_, _, innerColorValue, outerColorValue, patternColorValue, _, _) = self.previewBackdrops[Int(self.previewBackdropIndex)] {
+                    if !self.previewBackdrops.isEmpty, case let .backdrop(_, _, innerColorValue, outerColorValue, patternColorValue, _, _) = self.previewBackdrops[self.previewBackdropIndex] {
                         backgroundColor = UIColor(rgb: UInt32(bitPattern: outerColorValue))
                         secondBackgroundColor = UIColor(rgb: UInt32(bitPattern: innerColorValue))
                         patternColor = UIColor(rgb: UInt32(bitPattern: patternColorValue))
-                        component.externalState?.previewBackdrop = self.previewBackdrops[Int(self.previewBackdropIndex)]
+                        component.externalState?.previewBackdrop = self.previewBackdrops[self.previewBackdropIndex]
                     }
                 }
                 
@@ -750,19 +748,9 @@ public final class GiftCompositionComponent: Component {
                         guard let self, !self.previewModels.isEmpty else { return }
                         self.previewModelIndex = (self.previewModelIndex + 1) % Int32(self.previewModels.count)
                         
-                        let previousPatternIndex = self.previewPatternIndex
-                        var randomPatternIndex = previousPatternIndex
-                        while randomPatternIndex == previousPatternIndex && !self.previewPatterns.isEmpty {
-                            randomPatternIndex = Int32.random(in: 0 ..< Int32(self.previewPatterns.count))
-                        }
-                        if !self.previewPatterns.isEmpty { self.previewPatternIndex = randomPatternIndex }
+                        self.previewPatternIndex = GiftCompositionComponent.nextPreviewIndex(after: self.previewPatternIndex, count: self.previewPatterns.count)
                         
-                        let previousBackdropIndex = self.previewBackdropIndex
-                        var randomBackdropIndex = previousBackdropIndex
-                        while randomBackdropIndex == previousBackdropIndex && !self.previewBackdrops.isEmpty {
-                            randomBackdropIndex = Int32.random(in: 0 ..< Int32(self.previewBackdrops.count))
-                        }
-                        if !self.previewBackdrops.isEmpty { self.previewBackdropIndex = randomBackdropIndex }
+                        self.previewBackdropIndex = GiftCompositionComponent.nextPreviewIndex(after: self.previewBackdropIndex, count: self.previewBackdrops.count)
                         
                         self.animatePreviewTransition = true
                         self.componentState?.updated(transition: .easeInOut(duration: 0.25))

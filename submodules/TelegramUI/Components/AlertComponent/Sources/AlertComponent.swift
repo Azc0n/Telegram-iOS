@@ -14,6 +14,7 @@ import GlassBackgroundComponent
 public final class AlertComponentEnvironment: Equatable {
     public let theme: PresentationTheme
     public let strings: PresentationStrings
+    let actionSheet: PresentationThemeActionSheet
     
     public init(
         theme: PresentationTheme,
@@ -21,10 +22,26 @@ public final class AlertComponentEnvironment: Equatable {
     ) {
         self.theme = theme
         self.strings = strings
+        self.actionSheet = theme.actionSheet
     }
+
+    init(sheetTheme: ActionSheetControllerTheme) {
+        let data = Self.defaultData
+        self.theme = data.theme
+        self.strings = data.strings
+        self.actionSheet = data.theme.actionSheet.withUpdated(
+            destructiveActionTextColor: sheetTheme.destructiveActionTextColor,
+            disabledActionTextColor: sheetTheme.disabledActionTextColor,
+            primaryTextColor: sheetTheme.primaryTextColor,
+            secondaryTextColor: sheetTheme.secondaryTextColor,
+            controlAccentColor: sheetTheme.controlAccentColor
+        )
+    }
+
+    private static let defaultData = defaultPresentationData()
     
     public static func ==(lhs: AlertComponentEnvironment, rhs: AlertComponentEnvironment) -> Bool {
-        if lhs.theme !== rhs.theme {
+        if lhs.theme !== rhs.theme || lhs.actionSheet !== rhs.actionSheet {
             return false
         }
         if lhs.strings !== rhs.strings {
@@ -34,8 +51,15 @@ public final class AlertComponentEnvironment: Equatable {
     }
 }
 
-private final class AlertScreenComponent: Component {
+final class AlertScreenComponent: Component {
     typealias EnvironmentType = ViewControllerComponentContainer.Environment
+
+    enum Layout {
+        static let panelCornerRadius: CGFloat = 35.0
+        static let contentInsets = UIEdgeInsets(top: 22.0, left: 30.0, bottom: 21.0, right: 30.0)
+        static let actionInset: CGFloat = 16.0
+        static let spacing: CGFloat = 8.0
+    }
     
     let configuration: AlertScreen.Configuration
     let content: Signal<[AnyComponentWithIdentity<AlertComponentEnvironment>], NoError>
@@ -72,6 +96,12 @@ private final class AlertScreenComponent: Component {
         private let containerView = GlassBackgroundContainerView()
         private let backgroundView = GlassBackgroundView()
         
+        var dismissHostedActions: (() -> Void)?
+
+        func attachActionRows(_ view: UIView) {
+            self.backgroundView.contentView.addSubview(view)
+        }
+
         private var disposable: Disposable?
         private var content: [AnyComponentWithIdentity<AlertComponentEnvironment>]?
         private var actions: [AlertScreen.Action]?
@@ -185,6 +215,10 @@ private final class AlertScreenComponent: Component {
         /// gesture — follows the outside-tap rule: allowed only when the configuration allows it, and reported as
         /// "by outside tap" (hosts such as web `alert`/`confirm` panels finish their request only then).
         private func dismissWithoutAction() -> Bool {
+            if let dismiss = self.dismissHostedActions {
+                dismiss()
+                return true
+            }
             guard let component = self.component else {
                 return false
             }
@@ -195,12 +229,12 @@ private final class AlertScreenComponent: Component {
             })
         }
         
-        func animateIn() {
+        func animateIn(completion: @escaping () -> Void = {}) {
             let alphaTransition = ComponentTransition(animation: .curve(duration: 0.2, curve: .linear))
             let scaleTransition = ComponentTransition(animation: .curve(duration: 0.4, curve: .spring))
             alphaTransition.setAlpha(view: self.dimView, alpha: 1.0)
             
-            scaleTransition.animateScale(view: self.backgroundView, from: 1.15, to: 1.0)
+            scaleTransition.animateScale(view: self.backgroundView, from: 1.15, to: 1.0, completion: { _ in completion() })
             alphaTransition.animateAlpha(view: self.containerView, from: 0.0, to: 1.0)
         }
         
@@ -350,13 +384,13 @@ private final class AlertScreenComponent: Component {
             self.component = component
             
             var alertHeight: CGFloat = 0.0
-            let alertWidth: CGFloat = 300.0
-            let contentTopInset: CGFloat = 22.0
-            let contentBottomInset: CGFloat = 21.0
-            let contentSideInset: CGFloat = 30.0
-            let contentSpacing: CGFloat = 8.0
-            let actionSideInset: CGFloat = 16.0
-            let actionSpacing: CGFloat = 8.0
+            let alertWidth: CGFloat = Self.preferredWidth
+            let contentTopInset = Layout.contentInsets.top
+            let contentBottomInset = Layout.contentInsets.bottom
+            let contentSideInset = Layout.contentInsets.left
+            let contentSpacing = Layout.spacing
+            let actionSideInset = Layout.actionInset
+            let actionSpacing = Layout.spacing
             let fullWidthActionSize = CGSize(width: alertWidth - actionSideInset * 2.0, height: AlertActionComponent.actionHeight)
             let halfWidthActionSize = CGSize(width: (alertWidth - actionSideInset * 2.0 - actionSpacing) / 2.0, height: AlertActionComponent.actionHeight)
     
@@ -426,24 +460,14 @@ private final class AlertScreenComponent: Component {
             }
             
             if let actions = self.actions {
-                let genericActionTheme = AlertActionComponent.Theme(
-                    background: environment.theme.actionSheet.primaryTextColor.withMultipliedAlpha(0.1),
-                    foreground: environment.theme.actionSheet.primaryTextColor,
-                    secondary: environment.theme.actionSheet.secondaryTextColor,
-                    font: .regular
-                )
+                let genericActionTheme = AlertActionComponent.Theme.generic(environment.theme.actionSheet)
                 let defaultActionTheme = AlertActionComponent.Theme(
                     background: environment.theme.actionSheet.controlAccentColor,
                     foreground: environment.theme.list.itemCheckColors.foregroundColor,
                     secondary: environment.theme.list.itemCheckColors.foregroundColor.withMultipliedAlpha(0.85),
                     font: .bold
                 )
-                let destructiveActionTheme = AlertActionComponent.Theme(
-                    background: environment.theme.actionSheet.primaryTextColor.withMultipliedAlpha(0.1),
-                    foreground: environment.theme.list.itemDestructiveColor,
-                    secondary: environment.theme.list.itemDestructiveColor.withMultipliedAlpha(0.6),
-                    font: .regular
-                )
+                let destructiveActionTheme = AlertActionComponent.Theme.destructive(environment.theme.actionSheet, color: environment.theme.list.itemDestructiveColor)
                 let defaultDestructiveActionTheme = AlertActionComponent.Theme(
                     background: environment.theme.list.itemDestructiveColor,
                     foreground: .white,
@@ -580,28 +604,31 @@ private final class AlertScreenComponent: Component {
                 }
             }
             
-            let alertSize = CGSize(width: alertWidth, height: alertHeight)
+            self.layoutPanel(size: CGSize(width: alertWidth, height: alertHeight), in: availableSize,
+                statusBarHeight: environment.statusBarHeight, inputInset: component.configuration.allowInputInset ? environment.inputHeight : 0.0,
+                safeInsets: environment.safeInsets, reservedCorners: environment.reservedCorners,
+                isDark: environment.theme.overallDarkAppearance, transition: transition)
+            return availableSize
+        }
+
+        static let preferredWidth: CGFloat = 300.0
+
+        func layoutPanel(size alertSize: CGSize, in availableSize: CGSize, statusBarHeight: CGFloat, inputInset: CGFloat,
+                         safeInsets: UIEdgeInsets, reservedCorners: ContainerViewLayoutCorners, isDark: Bool, transition: ComponentTransition) {
             let bounds = CGRect(origin: .zero, size: availableSize)
             
             transition.setFrame(view: self.dimView, frame: bounds)
             transition.setFrame(view: self.containerView, frame: bounds)
-            self.containerView.update(size: availableSize, isDark: environment.theme.overallDarkAppearance, transition: transition)
+            self.containerView.update(size: availableSize, isDark: isDark, transition: transition)
             
-            var availableHeight = availableSize.height
-            availableHeight -= environment.statusBarHeight
-            if component.configuration.allowInputInset, environment.inputHeight > 0.0 {
-                availableHeight -= environment.inputHeight
-            }
-                        
-            let alertY = environment.statusBarHeight + floorToScreenPixels((availableHeight - alertSize.height) / 2.0)
+            let availableHeight = availableSize.height - statusBarHeight - inputInset
+            let alertY = statusBarHeight + floorToScreenPixels((availableHeight - alertSize.height) / 2.0)
             // Beside iPhone Duo's side strip (`centeredAlertSideInsets`): the screen's center in portrait unless the alert
             // reaches a corner block, the band's in landscape, as the sheets; with equal insets the full width's center.
-            let sideInsets = centeredAlertSideInsets(alertWidth: alertSize.width, alertMinY: alertY, alertMaxY: alertY + alertSize.height, containerSize: availableSize, safeInsets: environment.safeInsets, reservedCorners: environment.reservedCorners)
+            let sideInsets = centeredAlertSideInsets(alertWidth: alertSize.width, alertMinY: alertY, alertMaxY: alertY + alertSize.height, containerSize: availableSize, safeInsets: safeInsets, reservedCorners: reservedCorners)
             let alertX = sideInsets.left + floorToScreenPixels((availableSize.width - sideInsets.left - sideInsets.right - alertSize.width) / 2.0)
             transition.setFrame(view: self.backgroundView, frame: CGRect(origin: CGPoint(x: alertX, y: alertY), size: alertSize))
-            self.backgroundView.update(size: alertSize, cornerRadius: 35.0, isDark: environment.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: transition)
-            
-            return availableSize
+            self.backgroundView.update(size: alertSize, cornerRadius: Layout.panelCornerRadius, isDark: isDark, tintColor: .init(kind: .panel), isInteractive: true, transition: transition)
         }
     }
     

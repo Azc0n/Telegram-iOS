@@ -134,7 +134,7 @@ class InviteLinkInviteHeaderItemNode: ListViewItemNode {
                     strongSelf.iconNode.frame = strongSelf.iconBackgroundNode.frame.insetBy(dx: 8.0, dy: 8.0)
                     
                     let _ = titleApply()
-                    strongSelf.titleNode.frame = CGRect(origin: CGPoint(x: params.leftInset + floor((layout.size.width - params.leftInset - params.rightInset - titleLayout.size.width) / 2.0), y: topInset + 10.0), size: titleLayout.size)
+                    strongSelf.titleNode.frame = CGRect(origin: CGPoint(x: horizontallyCenteredOrigin(width: titleLayout.size.width, containerWidth: layout.size.width, minX: params.leftInset, maxX: layout.size.width - params.rightInset), y: topInset + 10.0), size: titleLayout.size)
                     
                     let _ = textApply()
                     strongSelf.textNode.frame = CGRect(origin: CGPoint(x: params.leftInset + floor((layout.size.width - params.leftInset - params.rightInset - textLayout.size.width) / 2.0), y: topInset + 10.0 + titleLayout.size.height + spacing), size: textLayout.size)

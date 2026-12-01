@@ -318,6 +318,10 @@
         [strongController dismissAnimated:true manual:true];
     }];
     [itemViews addObject:cancelItem];
+    if (self.useHostedPhotoCarousel && _title.length == 0 && [_context respondsToSelector:@selector(presentPhotoCarousel:menu:actions:)] &&
+        [_context presentPhotoCarousel:carouselItem menu:controller actions:[itemViews subarrayWithRange:NSMakeRange(1, itemViews.count - 1)]]) {
+        return controller;
+    }
     controller.forceFullScreen = true;
     controller.permittedArrowDirections = (UIPopoverArrowDirectionUp | UIPopoverArrowDirectionDown);
     [controller setItemViews:itemViews];

@@ -4,6 +4,8 @@
 
 @class TGViewController;
 @class TGMenuSheetController;
+@class TGMenuSheetButtonItemView;
+@class TGAttachmentCarouselItemView;
 @class TGMediaAssetsController;
 @class TGVideoEditAdjustments;
 
@@ -13,7 +15,9 @@ typedef void (^TGMediaAvatarPresentImpl)(id<LegacyComponentsContext>, void (^)(U
 
 @interface TGMediaAvatarMenuMixin : NSObject
 
+@property (nonatomic) bool useHostedPhotoCarousel;
 @property (nonatomic, assign) bool forceDark;
+
 
 @property (nonatomic, copy) void (^willFinishWithImage)(UIImage *image, void (^)(void));
 @property (nonatomic, copy) void (^willFinishWithVideo)(UIImage *image, void (^)(void));

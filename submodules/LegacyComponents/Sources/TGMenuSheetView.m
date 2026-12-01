@@ -41,6 +41,7 @@ const CGFloat TGMenuSheetInterSectionSpacing = 8.0f;
     UIVisualEffectView *_effectView;
     UIImageView *_imageView;
 }
+- (void)removeBackdrop;
 @end
 
 @implementation TGMenuSheetBackgroundView
@@ -92,6 +93,14 @@ const CGFloat TGMenuSheetInterSectionSpacing = 8.0f;
         [self updateTraitsWithSizeClass:sizeClass];
     }
     return self;
+}
+
+- (void)removeBackdrop
+{
+    self.backgroundColor = UIColor.clearColor;
+    self.clipsToBounds = false;
+    [_effectView removeFromSuperview];
+    [_imageView removeFromSuperview];
 }
 
 - (void)setMaskEnabled:(bool)enabled
@@ -227,7 +236,7 @@ const CGFloat TGMenuSheetInterSectionSpacing = 8.0f;
             
             if (itemView.requiresClearBackground)
             {
-                _mainBackgroundView.backgroundColor = [UIColor clearColor];
+                [_mainBackgroundView removeBackdrop];
                 _expectsPreciseContentTouch = true;
             }
         }

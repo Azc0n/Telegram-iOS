@@ -340,19 +340,9 @@ private final class GiftUpgradeVariantsScreenComponent: Component {
             guard !previewModels.isEmpty else { return }
             self.previewModelIndex = (self.previewModelIndex + 1) % previewModels.count
             
-            let previousSymbolIndex = self.previewSymbolIndex
-            var randomSymbolIndex = previousSymbolIndex
-            while randomSymbolIndex == previousSymbolIndex && !self.previewSymbols.isEmpty {
-                randomSymbolIndex = Int.random(in: 0 ..< self.previewSymbols.count)
-            }
-            if !self.previewSymbols.isEmpty { self.previewSymbolIndex = randomSymbolIndex }
+            self.previewSymbolIndex = GiftCompositionComponent.nextPreviewIndex(after: self.previewSymbolIndex, count: self.previewSymbols.count)
             
-            let previousBackdropIndex = self.previewBackdropIndex
-            var randomBackdropIndex = previousBackdropIndex
-            while randomBackdropIndex == previousBackdropIndex && !self.previewBackdrops.isEmpty {
-                randomBackdropIndex = Int.random(in: 0 ..< self.previewBackdrops.count)
-            }
-            if !self.previewBackdrops.isEmpty { self.previewBackdropIndex = randomBackdropIndex }
+            self.previewBackdropIndex = GiftCompositionComponent.nextPreviewIndex(after: self.previewBackdropIndex, count: self.previewBackdrops.count)
             
             self.state?.updated(transition: .easeInOut(duration: 0.25))
         }
@@ -1291,6 +1281,9 @@ private final class GiftUpgradeVariantsScreenComponent: Component {
 
 public class GiftUpgradeVariantsScreen: ViewControllerComponentContainer {
     private let context: AccountContext
+    private var windowLayout: ContainerViewLayout?
+    private var systemBarHost: SheetSystemBarHost?
+    private var isAppearing = false
     
     private var didPlayAppearAnimation: Bool = false
     private var isDismissed: Bool = false
@@ -1325,6 +1318,40 @@ public class GiftUpgradeVariantsScreen: ViewControllerComponentContainer {
     }
     
     deinit {
+    }
+
+    override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
+        self.windowLayout = layout
+        if #available(iOS 27.1, *), self.isAppearing, layout.deviceMetrics == .iPhoneDuo {
+            if self.systemBarHost == nil {
+                let host = SheetSystemBarHost()
+                self.systemBarHost = host
+                host.insetsChanged = { [weak self] in
+                    guard let self, self.isAppearing, let layout = self.windowLayout else { return }
+                    self.containerLayoutUpdated(layout, transition: ContainedViewLayoutTransition.immediate)
+                }
+                self.view.addSubview(host)
+            }
+        } else if let host = self.systemBarHost {
+            self.systemBarHost = nil
+            host.removeFromSuperview()
+        }
+        super.containerLayoutUpdated(self.systemBarHost?.adjustedLayout(layout) ?? layout, transition: transition)
+    }
+
+    override public func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        self.isAppearing = true
+        if let layout = self.windowLayout {
+            self.containerLayoutUpdated(layout, transition: ContainedViewLayoutTransition.immediate)
+        }
+    }
+
+    override public func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        self.isAppearing = false
+        self.systemBarHost?.removeFromSuperview()
+        self.systemBarHost = nil
     }
     
     override public func viewDidAppear(_ animated: Bool) {

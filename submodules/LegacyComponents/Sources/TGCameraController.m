@@ -1327,6 +1327,20 @@ static CGPoint TGCameraControllerClampPointToScreenSize(__unused id self, __unus
     {
         __weak TGCameraController *weakSelf = self;
         
+        if (@available(iOS 26.0, *)) {
+            if ([_context respondsToSelector:@selector(presentBottomActionSheet:completion:)]) {
+                NSArray *actions = @[
+                [[LegacyComponentsActionSheetAction alloc] initWithTitle:TGLocalized(@"Camera.Discard") action:@"discard" type:LegacyComponentsActionSheetActionTypeDestructive],
+                [[LegacyComponentsActionSheetAction alloc] initWithTitle:TGLocalized(@"Common.Cancel") action:@"cancel" type:LegacyComponentsActionSheetActionTypeCancel]
+            ];
+                [_context presentBottomActionSheet:actions completion:^(LegacyComponentsActionSheetAction *selection) {
+                    if ([selection.action isEqualToString:@"discard"]) {
+                        [weakSelf beginTransitionOutWithVelocity:0.0f];
+                    }
+                }];
+                return;
+            }
+        }
         TGMenuSheetController *controller = [[TGMenuSheetController alloc] initWithContext:_context dark:false];
         controller.dismissesByOutsideTap = true;
         controller.narrowInLandscape = true;

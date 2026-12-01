@@ -50,6 +50,7 @@
 @property (nonatomic, copy) void (^willDismiss)(bool manual);
 @property (nonatomic, copy) void (^didDismiss)(bool manual);
 @property (nonatomic, copy) void (^customRemoveFromParentViewController)();
+@property (nonatomic, copy) void (^dismissHostedActions)(bool animated, bool manual, void (^completion)(void));
 
 @property (nonatomic, assign) UIPopoverArrowDirection permittedArrowDirections;
 @property (nonatomic, copy) CGRect (^sourceRect)(void);

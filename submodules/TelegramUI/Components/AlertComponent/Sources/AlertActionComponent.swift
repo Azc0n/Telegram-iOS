@@ -18,6 +18,16 @@ final class AlertActionComponent: Component {
     
     static let actionHeight: CGFloat = 48.0
     
+    private static let titlePadding: CGFloat = 16.0
+
+    static func wrappedHeight(title: String, width: CGFloat) -> CGFloat {
+        let bounds = (title as NSString).boundingRect(
+            with: CGSize(width: max(1.0, width - 2.0 * titlePadding), height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: titleFont], context: nil
+        )
+        return actionHeight + max(0.0, ceil(bounds.height) - ceil(titleFont.lineHeight))
+    }
+
     struct Theme: Equatable {
         enum Font {
             case regular
@@ -28,11 +38,22 @@ final class AlertActionComponent: Component {
         let foreground: UIColor
         let secondary: UIColor
         let font: Font
+
+        static func generic(_ palette: PresentationThemeActionSheet, foreground: UIColor? = nil) -> Self {
+            return Self(background: palette.primaryTextColor.withMultipliedAlpha(0.1), foreground: foreground ?? palette.primaryTextColor,
+                        secondary: palette.secondaryTextColor, font: .regular)
+        }
+
+        static func destructive(_ palette: PresentationThemeActionSheet, color: UIColor) -> Self {
+            return Self(background: palette.primaryTextColor.withMultipliedAlpha(0.1), foreground: color,
+                        secondary: color.withMultipliedAlpha(0.6), font: .regular)
+        }
     }
     
     let theme: Theme
     let title: String
     let isHighlighted: Bool
+    let wrapsTitle: Bool
     let isEnabled: Signal<Bool, NoError>
     let progress: Signal<Bool, NoError>
     
@@ -41,20 +62,22 @@ final class AlertActionComponent: Component {
         title: String,
         isHighlighted: Bool,
         isEnabled: Signal<Bool, NoError>,
-        progress: Signal<Bool, NoError>
+        progress: Signal<Bool, NoError>,
+        wrapsTitle: Bool = false
     ) {
         self.theme = theme
         self.title = title
         self.isHighlighted = isHighlighted
         self.isEnabled = isEnabled
         self.progress = progress
+        self.wrapsTitle = wrapsTitle
     }
     
     static func ==(lhs: AlertActionComponent, rhs: AlertActionComponent) -> Bool {
         if lhs.theme != rhs.theme {
             return false
         }
-        if lhs.title != rhs.title {
+        if lhs.title != rhs.title || lhs.wrapsTitle != rhs.wrapsTitle {
             return false
         }
         if lhs.isHighlighted != rhs.isHighlighted {
@@ -149,13 +172,13 @@ final class AlertActionComponent: Component {
             self.accessibilityLabel = component.title.replacingOccurrences(of: "$", with: "").trimmingCharacters(in: .whitespaces)
             self.accessibilityTraits = self.isEnabled ? .button : [.button, .notEnabled]
             
-            let titlePadding: CGFloat = 16.0
+            let titlePadding = AlertActionComponent.titlePadding
             let titleSize = self.title.update(
                 transition: .immediate,
                 component: AnyComponent(MultilineTextComponent(
                     text: .plain(attributedString),
                     horizontalAlignment: .center,
-                    maximumNumberOfLines: 1,
+                    maximumNumberOfLines: component.wrapsTitle ? 0 : 1,
                     tintColor: component.theme.foreground
                 )),
                 environment: {},

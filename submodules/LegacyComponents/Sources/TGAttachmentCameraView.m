@@ -160,9 +160,15 @@
 
 - (void)detachPreviewView
 {
+    if (self.layer.cornerRadius > 0) {
+        _previewView.layer.cornerRadius = self.layer.cornerRadius;
+    }
     [UIView animateWithDuration:0.1f animations:^
     {
         _cornersView.alpha = 0.0f;
+        if (self.layer.cornerRadius > 0) {
+            _previewView.layer.cornerRadius = 0;
+        }
     }];
     _iconView.alpha = 0.0f;
 }
@@ -187,6 +193,9 @@
     [UIView animateWithDuration:0.1f delay:0.1f options:kNilOptions animations:^
     {
         _cornersView.alpha = 1.0f;
+        if (self.layer.cornerRadius > 0) {
+            _previewView.layer.cornerRadius = self.layer.cornerRadius;
+        }
     } completion:nil];
 }
 
